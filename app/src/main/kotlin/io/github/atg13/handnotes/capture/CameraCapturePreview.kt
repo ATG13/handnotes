@@ -26,6 +26,7 @@ fun CameraCapturePreview(
     captureTrigger: Int,
     onPhotoCaptured: (String) -> Unit,
     onCaptureFailed: () -> Unit,
+    onReady: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -53,6 +54,7 @@ fun CameraCapturePreview(
                         capture,
                     )
                     imageCapture = capture
+                    onReady()
                 } catch (_: IllegalArgumentException) {
                     onCaptureFailed()
                 } catch (_: IllegalStateException) {

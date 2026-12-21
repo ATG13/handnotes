@@ -191,6 +191,45 @@ class CaptureViewModelTest {
         }
 
     @Test
+    fun onEnterClearsError() =
+        runTest(dispatcher) {
+            viewModel.onCaptureFailed()
+            assertEquals(CaptureError.Unreadable, viewModel.state.value.error)
+
+            viewModel.onEnter()
+
+            assertEquals(null, viewModel.state.value.error)
+        }
+
+    @Test
+    fun onEnterKeepsSavingAndSavedNoteId() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://capture/photo"] = PNG_CAPTURE_BYTES
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            folder.listGate = gate
+            viewModel.onPhotoCaptured("content://capture/photo")
+
+            viewModel.onEnter()
+
+            assertEquals(true, viewModel.state.value.saving)
+            assertEquals(null, viewModel.state.value.savedNoteId)
+            assertEquals(null, viewModel.state.value.error)
+
+            folder.listGate = null
+            gate.complete(Unit)
+            advanceUntilIdle()
+            viewModel.onEnter()
+
+            assertEquals("handnote_1000000.png", viewModel.state.value.savedNoteId)
+            assertEquals(null, viewModel.state.value.error)
+
+            viewModel.onSavedHandled()
+
+            assertEquals(null, viewModel.state.value.savedNoteId)
+        }
+
+    @Test
     fun onSavedHandledClearsSavedNoteId() =
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")

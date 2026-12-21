@@ -33,10 +33,17 @@ fun CaptureScreen(
     state: CaptureUiState,
     actions: CaptureActions,
     preview: @Composable BoxScope.() -> Unit,
+    cameraReady: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         preview()
+        if (!cameraReady) {
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.Center).testTag("capture-preparing"),
+                color = Color.White,
+            )
+        }
         if (state.error != null) {
             CaptureErrorBanner(
                 error = state.error,
@@ -58,7 +65,7 @@ fun CaptureScreen(
         }
         IconButton(
             onClick = actions.onShutter,
-            enabled = !state.saving && state.savedNoteId == null,
+            enabled = cameraReady && !state.saving && state.savedNoteId == null,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)

@@ -8,17 +8,19 @@ network permission.
 ## Features
 
 - **Gallery** — two-column grid grouped by `Today`, `Yesterday` and dates, newest first.
-- **Capture & import** — take a photo in the app or import an image; both are stored as plain
-  images in a folder you choose.
+- **Capture & import** — take a photo in the in-app camera (CameraX) or import an image through
+  the system photo picker; both are stored as plain images in a folder you choose.
 - **Configurable folder** — pick any folder through the system folder picker (for example
   `Pictures/Handnotes` or a Syncthing folder). Existing images in that folder are indexed too.
 - **On-device OCR** — English text recognition with Google ML Kit Text Recognition v2
-  (bundled model, works offline). OCR text is editable per note.
+  (bundled model, works offline). OCR runs in the background and its text is editable per note.
 - **Search** — case-insensitive, whitespace-token AND search across OCR text, caption and tags.
 - **Viewer** — full-screen pinch-to-zoom image, caption/tags/OCR editing, retry OCR, share and
-  delete.
+  delete (with confirmation).
 - **Look & feel** — Material 3 with Material You dynamic color on Android 12+ and a persisted
-  System / Light / Dark selector.
+  System default / Light / Dark selector in Settings.
+- **Settings** — current folder and indexed note count, change folder, rescan, theme mode and
+  app/privacy information.
 
 ## Privacy
 
@@ -26,6 +28,12 @@ network permission.
 - Images live as plain files in the folder you picked; captions, tags and OCR text live in a
   local Room database.
 - Cloud backup and device transfer are disabled for app data.
+
+## Screenshots
+
+| Gallery (light) | Viewer (light) | Settings (dark) |
+| --- | --- | --- |
+| ![Gallery](docs/screenshots/gallery_light.png) | ![Viewer](docs/screenshots/viewer_light.png) | ![Settings](docs/screenshots/settings_dark.png) |
 
 ## Install
 
@@ -41,12 +49,37 @@ Requirements: JDK 21 (Temurin) and Android SDK platform `android-37.2` / build-t
 ./gradlew :app:assembleDebug
 ```
 
-Verification gates (what CI runs):
+## Verification
+
+Static analysis and lint (fails on any warning):
 
 ```bash
 ./gradlew ktlintCheck detekt lint
+```
+
+JVM unit, Robolectric and Compose tests plus local Roborazzi screenshot verification:
+
+```bash
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:verifyRoborazziDebug
+```
+
+Instrumented end-to-end journey on an emulator (API 36). Boot an emulator first, for example:
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+  -n handnotes_api36 -k "system-images;android-36;google_apis;x86_64" -d pixel_7
+"$ANDROID_HOME/emulator/emulator" -avd handnotes_api36 -no-window -no-audio -no-boot-anim -gpu guest &
+```
+
+Then run the E2E script. It clears app data, seeds three fixture notes in
+`/sdcard/Pictures/Handnotes` and drives the full journey: SAF folder picker, OCR, search,
+viewer edits, CameraX capture, photo-picker import, delete, settings/theme persistence and
+share.
+
+```bash
+./scripts/e2e.sh
 ```
 
 ## Tech
@@ -55,7 +88,7 @@ Verification gates (what CI runs):
 - Room (local index), DataStore (preferences), Storage Access Framework (folder access),
   CameraX (capture), Coil (thumbnails), ML Kit Text Recognition v2 (bundled, English).
 - Tests: JUnit 4, Robolectric, Compose UI tests, Roborazzi screenshots, instrumented
-  Compose/UI Automator smoke flow on an emulator.
+  Compose/UI Automator E2E on an emulator.
 
 See [GLOSSARY.md](GLOSSARY.md) for domain terms and [docs/adr](docs/adr) for architecture
 decisions.

@@ -59,6 +59,10 @@ class CaptureViewModel
             }
         }
 
+        fun onEnter() {
+            _state.value = _state.value.copy(error = null)
+        }
+
         fun onCaptureFailed() {
             if (_state.value.savedNoteId != null) return
             _state.value = _state.value.copy(error = CaptureError.Unreadable)

@@ -49,7 +49,11 @@ fun CaptureRoute(
             denied = !allowed
         }
     var shutterTrigger by remember { mutableIntStateOf(0) }
+    var cameraReady by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        viewModel.onEnter()
+    }
     LaunchedEffect(Unit) {
         if (!granted && !denied) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -77,9 +81,11 @@ fun CaptureRoute(
                         captureTrigger = shutterTrigger,
                         onPhotoCaptured = viewModel::onPhotoCaptured,
                         onCaptureFailed = viewModel::onCaptureFailed,
+                        onReady = { cameraReady = true },
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
+                cameraReady = cameraReady,
             )
         }
 

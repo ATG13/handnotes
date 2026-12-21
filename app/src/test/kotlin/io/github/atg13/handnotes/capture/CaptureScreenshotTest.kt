@@ -35,6 +35,7 @@ class CaptureScreenshotTest {
                     preview = {
                         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF203040)))
                     },
+                    cameraReady = true,
                 )
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,6 +31,7 @@ class CaptureScreenTest {
     private fun setContent(
         state: CaptureUiState,
         actions: CaptureActions = actions(),
+        cameraReady: Boolean = true,
     ) {
         composeTestRule.setContent {
             HandnotesTheme(dynamicColor = false) {
@@ -39,9 +41,34 @@ class CaptureScreenTest {
                     preview = {
                         Box(modifier = Modifier.fillMaxSize().testTag("fake-preview"))
                     },
+                    cameraReady = cameraReady,
                 )
             }
         }
+    }
+
+    @Test
+    fun notReadyDisablesShutterShowsPreparingAndIgnoresClicks() {
+        var shutterCount = 0
+        setContent(
+            CaptureUiState(),
+            CaptureActions(onBack = {}, onShutter = { shutterCount++ }),
+            cameraReady = false,
+        )
+
+        composeTestRule.onNodeWithTag("capture-shutter").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("capture-preparing").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capture-shutter").performClick()
+
+        assertEquals(0, shutterCount)
+    }
+
+    @Test
+    fun readyEnablesShutterAndHidesPreparing() {
+        setContent(CaptureUiState())
+
+        composeTestRule.onNodeWithTag("capture-shutter").assertIsEnabled()
+        composeTestRule.onNodeWithTag("capture-preparing").assertDoesNotExist()
     }
 
     @Test
@@ -95,6 +122,7 @@ class CaptureScreenTest {
                     state = state.value,
                     actions = CaptureActions(onBack = {}, onShutter = {}),
                     preview = {},
+                    cameraReady = true,
                 )
             }
         }
