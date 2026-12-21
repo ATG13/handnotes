@@ -1,11 +1,15 @@
 package io.github.atg13.handnotes.storage
 
 import io.github.atg13.handnotes.di.ApplicationScope
+import io.github.atg13.handnotes.library.AddOutcome
 import io.github.atg13.handnotes.library.ConfiguredFolder
+import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.NoteFolder
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.library.ScanResult
+import io.github.atg13.handnotes.library.UriContentReader
+import io.github.atg13.handnotes.library.detectImageExtension
 import io.github.atg13.handnotes.ocr.OcrEngine
 import io.github.atg13.handnotes.ocr.OcrResult
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +31,8 @@ class NoteRepository
         private val noteFolder: NoteFolder,
         private val ocrEngine: OcrEngine,
         @param:ApplicationScope private val scope: CoroutineScope,
+        private val uriReader: UriContentReader,
+        private val clock: Clock,
     ) {
         private val ocrMutex = Mutex()
 
@@ -96,6 +103,50 @@ class NoteRepository
         suspend fun setFolder(treeUri: String): ScanResult {
             noteFolder.setFolder(treeUri)
             return rescan()
+        }
+
+        suspend fun addImageFromUri(uri: String): AddOutcome {
+            if (noteFolder.folder.first() == null) return AddOutcome.NoFolder
+            val bytes = uriReader.readBytes(uri)
+            val extension = bytes?.let(::detectImageExtension)
+            if (bytes == null || extension == null) return AddOutcome.UnreadableImage
+            val existing = noteFolder.listImages() ?: return AddOutcome.NoFolder
+            return saveImage(existing, bytes, extension)
+        }
+
+        private suspend fun saveImage(
+            existing: List<FolderImage>,
+            bytes: ByteArray,
+            extension: String,
+        ): AddOutcome {
+            val filename = uniqueFilename(existing, extension)
+            val written = noteFolder.writeImage(filename, bytes) ?: return AddOutcome.WriteFailed
+            dao.upsert(
+                NoteEntity(
+                    id = written.filename,
+                    contentUri = written.contentUri,
+                    capturedAt = written.capturedAt,
+                    caption = "",
+                    tags = "",
+                    ocrText = "",
+                    ocrState = OcrState.Pending.toString(),
+                ),
+            )
+            scope.launch { processPendingOcr() }
+            return AddOutcome.Added(written.filename)
+        }
+
+        private fun uniqueFilename(
+            existing: List<FolderImage>,
+            extension: String,
+        ): String {
+            val base = "handnote_${clock.millis()}"
+            if (existing.none { it.filename == "$base.$extension" }) return "$base.$extension"
+            var suffix = 1
+            while (existing.any { it.filename == "${base}_$suffix.$extension" }) {
+                suffix++
+            }
+            return "${base}_$suffix.$extension"
         }
 
         private suspend fun processPendingOcr() {

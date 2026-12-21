@@ -6,6 +6,7 @@ import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
 import io.github.atg13.handnotes.ocr.OcrResult
+import io.github.atg13.handnotes.storage.FakeUriContentReader
 import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
 import io.github.atg13.handnotes.storage.NoteEntity
@@ -35,6 +36,7 @@ import java.time.ZoneOffset
 class GalleryViewModelTest {
     private lateinit var db: HandnotesDatabase
     private lateinit var folder: InMemoryNoteFolder
+    private lateinit var uriReader: FakeUriContentReader
     private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var repository: NoteRepository
     private lateinit var viewModel: GalleryViewModel
@@ -54,8 +56,17 @@ class GalleryViewModelTest {
                 .setTransactionExecutor { it.run() }
                 .build()
         folder = InMemoryNoteFolder()
+        uriReader = FakeUriContentReader()
         ocrEngine = FakeOcrEngine()
-        repository = NoteRepository(db.noteDao(), folder, ocrEngine, CoroutineScope(Dispatchers.Unconfined))
+        repository =
+            NoteRepository(
+                db.noteDao(),
+                folder,
+                ocrEngine,
+                CoroutineScope(Dispatchers.Unconfined),
+                uriReader,
+                clock,
+            )
     }
 
     private fun createViewModel() = GalleryViewModel(repository, clock)
@@ -310,6 +321,80 @@ class GalleryViewModelTest {
             assertEquals("photosynthesis", viewModel.state.value.query)
         }
 
+    @Test
+    fun onImportImagePickedAddsNoteWithoutError() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onImportImagePicked("content://picker/1")
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.state.value.importError)
+            val content = viewModel.state.value.content as GalleryContent.Notes
+            assertEquals(
+                listOf("handnote_1797854400000.png"),
+                content.sections.flatMap { it.notes }.map { it.id },
+            )
+        }
+
+    @Test
+    fun onImportImagePickedMapsNoFolderToImportError() =
+        runTest(dispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onImportImagePicked("content://picker/1")
+            advanceUntilIdle()
+
+            assertEquals(GalleryImportError.NO_FOLDER, viewModel.state.value.importError)
+        }
+
+    @Test
+    fun onImportImagePickedMapsUnreadableToImportError() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onImportImagePicked("content://picker/missing")
+            advanceUntilIdle()
+
+            assertEquals(GalleryImportError.UNREADABLE, viewModel.state.value.importError)
+        }
+
+    @Test
+    fun onImportImagePickedMapsWriteFailedToImportError() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.failWrite = true
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onImportImagePicked("content://picker/1")
+            advanceUntilIdle()
+
+            assertEquals(GalleryImportError.WRITE_FAILED, viewModel.state.value.importError)
+        }
+
+    @Test
+    fun onImportErrorShownClearsImportError() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagePicked("content://picker/missing")
+            advanceUntilIdle()
+            assertEquals(GalleryImportError.UNREADABLE, viewModel.state.value.importError)
+
+            viewModel.onImportErrorShown()
+
+            assertEquals(null, viewModel.state.value.importError)
+        }
+
     private fun entity(
         id: String,
         contentUri: String,
@@ -333,3 +418,6 @@ class GalleryViewModelTest {
             .flatMap { it.notes }
             .map { it.id }
 }
+
+private val PNG_IMAGE_BYTES =
+    byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x42)

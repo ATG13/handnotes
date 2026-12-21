@@ -5,4 +5,7 @@ data class GalleryActions(
     val onRefresh: () -> Unit,
     val onQueryChange: (String) -> Unit,
     val onNoteClick: (String) -> Unit,
+    val onCapturePhoto: () -> Unit,
+    val onImportImage: () -> Unit,
+    val onImportErrorShown: () -> Unit,
 )

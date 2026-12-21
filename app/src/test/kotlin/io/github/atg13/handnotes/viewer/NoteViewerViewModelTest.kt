@@ -7,6 +7,7 @@ import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
 import io.github.atg13.handnotes.ocr.OcrResult
+import io.github.atg13.handnotes.storage.FakeUriContentReader
 import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
 import io.github.atg13.handnotes.storage.NoteEntity
@@ -27,6 +28,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -52,7 +56,15 @@ class NoteViewerViewModelTest {
                 .build()
         folder = InMemoryNoteFolder()
         ocrEngine = FakeOcrEngine()
-        repository = NoteRepository(db.noteDao(), folder, ocrEngine, CoroutineScope(Dispatchers.Unconfined))
+        repository =
+            NoteRepository(
+                db.noteDao(),
+                folder,
+                ocrEngine,
+                CoroutineScope(Dispatchers.Unconfined),
+                FakeUriContentReader(),
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            )
         viewModel = NoteViewerViewModel(repository)
     }
 

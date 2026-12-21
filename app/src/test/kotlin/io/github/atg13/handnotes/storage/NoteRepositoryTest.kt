@@ -26,15 +26,20 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class NoteRepositoryTest {
     private lateinit var db: HandnotesDatabase
     private lateinit var dao: NoteDao
     private lateinit var folder: InMemoryNoteFolder
+    private lateinit var uriReader: FakeUriContentReader
     private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var ocrScope: TestScope
     private lateinit var repository: NoteRepository
+    private val clock: Clock = Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC)
 
     @Before
     fun setUp() {
@@ -49,9 +54,10 @@ class NoteRepositoryTest {
                 .build()
         dao = db.noteDao()
         folder = InMemoryNoteFolder()
+        uriReader = FakeUriContentReader()
         ocrEngine = FakeOcrEngine()
         ocrScope = TestScope(StandardTestDispatcher())
-        repository = NoteRepository(dao, folder, ocrEngine, ocrScope)
+        repository = NoteRepository(dao, folder, ocrEngine, ocrScope, uriReader, clock)
     }
 
     @After

@@ -15,6 +15,8 @@ class InMemoryNoteFolder : NoteFolder {
     private val contents = mutableMapOf<String, ByteArray>()
     var unavailable: Boolean = false
     var failDelete: Boolean = false
+    var failWrite: Boolean = false
+    var writeCapturedAt: Long = 3000L
     private val folderGate = CompletableDeferred<Unit>()
     var holdFolder: Boolean = false
     var listGate: CompletableDeferred<Unit>? = null
@@ -54,7 +56,18 @@ class InMemoryNoteFolder : NoteFolder {
     override suspend fun writeImage(
         filename: String,
         bytes: ByteArray,
-    ): FolderImage? = null
+    ): FolderImage? {
+        if (failWrite || configured.value == null || unavailable) return null
+        val image =
+            FolderImage(
+                filename = filename,
+                contentUri = "content://doc/$filename",
+                capturedAt = writeCapturedAt,
+            )
+        images[filename] = image
+        contents[filename] = bytes
+        return image
+    }
 
     override suspend fun deleteImage(filename: String): Boolean =
         if (failDelete) {

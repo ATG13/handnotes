@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.atg13.handnotes.R
+import io.github.atg13.handnotes.capture.CaptureRoute
 import io.github.atg13.handnotes.gallery.GalleryActions
 import io.github.atg13.handnotes.gallery.GalleryScreen
 import io.github.atg13.handnotes.gallery.GalleryViewModel
@@ -33,24 +35,41 @@ private val INITIAL_FOLDER_HINT =
 @Composable
 fun AppRoot(modifier: Modifier = Modifier) {
     var selectedNoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var captureOpen by rememberSaveable { mutableStateOf(false) }
     val noteId = selectedNoteId
-    if (noteId == null) {
-        GalleryRoute(
-            modifier = modifier,
-            onNoteClick = { selectedNoteId = it },
-        )
-    } else {
-        NoteViewerRoute(
-            noteId = noteId,
-            onClose = { selectedNoteId = null },
-            modifier = modifier,
-        )
+    when {
+        noteId != null -> {
+            NoteViewerRoute(
+                noteId = noteId,
+                onClose = { selectedNoteId = null },
+                modifier = modifier,
+            )
+        }
+
+        captureOpen -> {
+            CaptureRoute(
+                onBack = { captureOpen = false },
+                onSaved = { captureOpen = false },
+            )
+        }
+
+        else -> {
+            GalleryRoute(
+                onNoteClick = {
+                    captureOpen = false
+                    selectedNoteId = it
+                },
+                onCapturePhoto = { captureOpen = true },
+                modifier = modifier,
+            )
+        }
     }
 }
 
 @Composable
 private fun GalleryRoute(
     onNoteClick: (String) -> Unit,
+    onCapturePhoto: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: GalleryViewModel = hiltViewModel()
@@ -58,6 +77,10 @@ private fun GalleryRoute(
     val folderPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             uri?.let { viewModel.onFolderChosen(it.toString()) }
+        }
+    val imagePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            uri?.let { viewModel.onImportImagePicked(it.toString()) }
         }
     GalleryScreen(
         state = state,
@@ -67,6 +90,13 @@ private fun GalleryRoute(
                 onRefresh = viewModel::onRefresh,
                 onQueryChange = viewModel::onQueryChange,
                 onNoteClick = onNoteClick,
+                onCapturePhoto = onCapturePhoto,
+                onImportImage = {
+                    imagePicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                onImportErrorShown = viewModel::onImportErrorShown,
             ),
         modifier = modifier,
     )

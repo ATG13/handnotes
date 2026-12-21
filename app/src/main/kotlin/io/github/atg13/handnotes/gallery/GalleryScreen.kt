@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +18,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.atg13.handnotes.R
@@ -62,25 +68,100 @@ fun GalleryScreen(
                 GalleryContent.Loading, GalleryContent.NoFolder, GalleryContent.FolderUnavailable -> false
                 GalleryContent.Empty, GalleryContent.NoResults, is GalleryContent.Notes -> true
             }
+    val showAddActions =
+        state.folderName != null &&
+            when (state.content) {
+                GalleryContent.Loading, GalleryContent.NoFolder, GalleryContent.FolderUnavailable -> false
+                GalleryContent.Empty, GalleryContent.NoResults, is GalleryContent.Notes -> true
+            }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    if (showAddActions) {
+                        IconButton(
+                            onClick = actions.onImportImage,
+                            modifier = Modifier.testTag("import-button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = stringResource(R.string.action_import_image),
+                            )
+                        }
+                    }
                     if (state.folderName != null) {
                         RefreshAction(scanning = state.scanning, onRefresh = actions.onRefresh)
                     }
                 },
             )
         },
+        floatingActionButton = {
+            if (showAddActions) {
+                ExtendedFloatingActionButton(
+                    onClick = actions.onCapturePhoto,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.AddAPhoto,
+                            contentDescription = null,
+                        )
+                    },
+                    text = { Text(stringResource(R.string.action_take_photo)) },
+                    modifier = Modifier.testTag("capture-fab"),
+                )
+            }
+        },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (showSearchField) {
                 SearchField(query = state.query, onQueryChange = actions.onQueryChange)
             }
+            if (state.importError != null) {
+                ImportErrorBanner(
+                    error = state.importError,
+                    onDismiss = actions.onImportErrorShown,
+                )
+            }
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                GalleryBody(state = state, actions = actions)
+                GalleryBody(state = state, actions = actions, showAddActions = showAddActions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportErrorBanner(
+    error: GalleryImportError,
+    onDismiss: () -> Unit,
+) {
+    val message =
+        when (error) {
+            GalleryImportError.NO_FOLDER -> stringResource(R.string.import_error_no_folder)
+            GalleryImportError.UNREADABLE -> stringResource(R.string.import_error_unreadable)
+            GalleryImportError.WRITE_FAILED -> stringResource(R.string.import_error_write_failed)
+        }
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth().testTag("import-error"),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("import-error-dismiss"),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_dismiss),
+                )
             }
         }
     }
@@ -153,6 +234,7 @@ private fun RefreshAction(
 private fun GalleryBody(
     state: GalleryUiState,
     actions: GalleryActions,
+    showAddActions: Boolean,
 ) {
     when (val content = state.content) {
         GalleryContent.Loading -> {
@@ -186,6 +268,7 @@ private fun GalleryBody(
                 title = stringResource(R.string.empty_title),
                 body = stringResource(R.string.empty_body),
                 modifier = Modifier.testTag("gallery-empty"),
+                bottomPadding = if (showAddActions) 88.dp else 0.dp,
             )
         }
 
@@ -194,6 +277,7 @@ private fun GalleryBody(
                 title = stringResource(R.string.gallery_no_results_title),
                 body = stringResource(R.string.gallery_no_results_body),
                 modifier = Modifier.testTag("gallery-no-results"),
+                bottomPadding = if (showAddActions) 88.dp else 0.dp,
             ) {
                 TextButton(
                     onClick = { actions.onQueryChange("") },
@@ -205,7 +289,7 @@ private fun GalleryBody(
         }
 
         is GalleryContent.Notes -> {
-            NotesGrid(content.sections, actions.onNoteClick)
+            NotesGrid(content.sections, actions.onNoteClick, showAddActions)
         }
     }
 }
@@ -229,10 +313,11 @@ private fun MessagePanel(
     title: String,
     body: String,
     modifier: Modifier = Modifier,
+    bottomPadding: Dp = 0.dp,
     actions: @Composable () -> Unit = {},
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
+        modifier = modifier.fillMaxSize().padding(24.dp).padding(bottom = bottomPadding),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -255,10 +340,17 @@ private fun MessagePanel(
 private fun NotesGrid(
     sections: List<DaySection>,
     onNoteClick: (String) -> Unit,
+    showAddActions: Boolean,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding =
+            PaddingValues(
+                start = 12.dp,
+                top = 12.dp,
+                end = 12.dp,
+                bottom = if (showAddActions) 88.dp else 12.dp,
+            ),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().testTag("gallery-grid"),

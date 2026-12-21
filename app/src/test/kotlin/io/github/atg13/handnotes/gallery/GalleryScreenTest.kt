@@ -29,7 +29,15 @@ class GalleryScreenTest {
     private fun setContent(
         state: GalleryUiState,
         actions: GalleryActions =
-            GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}, onNoteClick = {}),
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
+            ),
     ) {
         composeTestRule.setContent {
             HandnotesTheme(dynamicColor = false) {
@@ -43,7 +51,15 @@ class GalleryScreenTest {
         var chooseCount = 0
         setContent(
             GalleryUiState(content = GalleryContent.NoFolder),
-            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = {}, onQueryChange = {}, onNoteClick = {}),
+            GalleryActions(
+                onChooseFolder = { chooseCount++ },
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
+            ),
         )
 
         composeTestRule.onNodeWithText("Choose a folder for your notes").assertIsDisplayed()
@@ -106,9 +122,15 @@ class GalleryScreenTest {
         var refreshCount = 0
         setContent(
             GalleryUiState(content = GalleryContent.FolderUnavailable),
-            GalleryActions(onChooseFolder = {
-                chooseCount++
-            }, onRefresh = { refreshCount++ }, onQueryChange = {}, onNoteClick = {}),
+            GalleryActions(
+                onChooseFolder = { chooseCount++ },
+                onRefresh = { refreshCount++ },
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
+            ),
         )
 
         composeTestRule.onNodeWithTag("folder-unavailable").assertIsDisplayed()
@@ -211,6 +233,9 @@ class GalleryScreenTest {
                 onRefresh = {},
                 onQueryChange = { latestQuery = it },
                 onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
             ),
         )
 
@@ -234,6 +259,9 @@ class GalleryScreenTest {
                 onRefresh = {},
                 onQueryChange = { latestQuery = it },
                 onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
             ),
         )
 
@@ -257,6 +285,9 @@ class GalleryScreenTest {
                 onRefresh = {},
                 onQueryChange = { latestQuery = it },
                 onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
             ),
         )
 
@@ -327,12 +358,151 @@ class GalleryScreenTest {
                 onRefresh = {},
                 onQueryChange = {},
                 onNoteClick = { clickedId = it },
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
             ),
         )
 
         composeTestRule.onNodeWithTag("note-card-b.jpg").performClick()
 
         assertEquals("b.jpg", clickedId)
+    }
+
+    @Test
+    fun captureAndImportActionsVisibleOnlyForNotesEmptyAndNoResultsWhenFolderConfigured() {
+        val actions =
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
+            )
+        val state =
+            androidx.compose.runtime.mutableStateOf(
+                GalleryUiState(
+                    content = GalleryContent.Notes(listOf(DaySection("Today", listOf(note("a.jpg"))))),
+                    folderName = "Handnotes",
+                ),
+            )
+        composeTestRule.setContent {
+            HandnotesTheme(dynamicColor = false) {
+                GalleryScreen(state = state.value, actions = actions)
+            }
+        }
+
+        composeTestRule.onNodeWithTag("capture-fab").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import-button").assertIsDisplayed()
+
+        state.value = GalleryUiState(content = GalleryContent.Empty, folderName = "Handnotes")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capture-fab").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import-button").assertIsDisplayed()
+
+        state.value =
+            GalleryUiState(
+                content = GalleryContent.NoResults,
+                folderName = "Handnotes",
+                query = "xyz",
+            )
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capture-fab").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("import-button").assertIsDisplayed()
+
+        state.value = GalleryUiState(content = GalleryContent.Loading, folderName = "Handnotes")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capture-fab").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("import-button").assertDoesNotExist()
+
+        state.value = GalleryUiState(content = GalleryContent.NoFolder)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capture-fab").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("import-button").assertDoesNotExist()
+
+        state.value =
+            GalleryUiState(content = GalleryContent.FolderUnavailable, folderName = "Handnotes")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capture-fab").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("import-button").assertDoesNotExist()
+
+        state.value = GalleryUiState(content = GalleryContent.Empty, folderName = null)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capture-fab").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("import-button").assertDoesNotExist()
+    }
+
+    @Test
+    fun clickingCaptureFabAndImportButtonInvokesCallbacks() {
+        var captureCount = 0
+        var importCount = 0
+        val sections = listOf(DaySection("Today", listOf(note("a.jpg"))))
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = { captureCount++ },
+                onImportImage = { importCount++ },
+                onImportErrorShown = {},
+            ),
+        )
+
+        composeTestRule.onNodeWithTag("capture-fab").performClick()
+        composeTestRule.onNodeWithTag("import-button").performClick()
+
+        assertEquals(1, captureCount)
+        assertEquals(1, importCount)
+    }
+
+    @Test
+    fun importErrorBannerShowsMappedMessageAndDismissInvokesCallback() {
+        var dismissCount = 0
+        val actions =
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = { dismissCount++ },
+            )
+        val state =
+            androidx.compose.runtime.mutableStateOf(
+                GalleryUiState(
+                    content = GalleryContent.Empty,
+                    folderName = "Handnotes",
+                    importError = GalleryImportError.NO_FOLDER,
+                ),
+            )
+        composeTestRule.setContent {
+            HandnotesTheme(dynamicColor = false) {
+                GalleryScreen(state = state.value, actions = actions)
+            }
+        }
+
+        composeTestRule.onNodeWithTag("import-error").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose a folder first.").assertIsDisplayed()
+
+        state.value = state.value.copy(importError = GalleryImportError.UNREADABLE)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Couldn't read that image.").assertIsDisplayed()
+
+        state.value = state.value.copy(importError = GalleryImportError.WRITE_FAILED)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Couldn't save the image to the folder.").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("import-error-dismiss").performClick()
+        assertEquals(1, dismissCount)
+
+        state.value = state.value.copy(importError = null)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("import-error").assertDoesNotExist()
     }
 }
 

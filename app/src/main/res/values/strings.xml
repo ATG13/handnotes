@@ -37,4 +37,15 @@
     <string name="viewer_ocr_failed">Text failed</string>
     <string name="share_chooser_title">Share note</string>
     <string name="note_image_description">Note photo</string>
+    <string name="action_take_photo">Take photo</string>
+    <string name="action_import_image">Import image</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="import_error_no_folder">Choose a folder first.</string>
+    <string name="import_error_unreadable">Couldn\'t read that image.</string>
+    <string name="import_error_write_failed">Couldn\'t save the image to the folder.</string>
+    <string name="capture_permission_message">Camera permission is needed to photograph notes.</string>
+    <string name="capture_open_settings">Open settings</string>
+    <string name="capture_error_no_folder">Choose a folder before taking photos.</string>
+    <string name="capture_error_unreadable">Couldn\'t read the photo. Try again.</string>
+    <string name="capture_error_write_failed">Couldn\'t save the photo to the folder.</string>
 </resources>

@@ -3,6 +3,7 @@ package io.github.atg13.handnotes.gallery
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.atg13.handnotes.library.AddOutcome
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.ScanResult
 import io.github.atg13.handnotes.library.searchNotes
@@ -20,6 +21,7 @@ data class GalleryUiState(
     val scanning: Boolean = false,
     val folderName: String? = null,
     val query: String = "",
+    val importError: GalleryImportError? = null,
 )
 
 sealed interface GalleryContent {
@@ -89,6 +91,24 @@ class GalleryViewModel
                 _state.value =
                     _state.value.copy(content = contentFor(result, latestNotes, query))
             }
+        }
+
+        fun onImportImagePicked(uri: String) {
+            viewModelScope.launch {
+                _state.value = _state.value.copy(importError = null)
+                val error =
+                    when (repository.addImageFromUri(uri)) {
+                        is AddOutcome.Added -> null
+                        AddOutcome.NoFolder -> GalleryImportError.NO_FOLDER
+                        AddOutcome.UnreadableImage -> GalleryImportError.UNREADABLE
+                        AddOutcome.WriteFailed -> GalleryImportError.WRITE_FAILED
+                    }
+                _state.value = _state.value.copy(importError = error)
+            }
+        }
+
+        fun onImportErrorShown() {
+            _state.value = _state.value.copy(importError = null)
         }
 
         private suspend fun refresh() {
