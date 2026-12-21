@@ -1,12 +1,15 @@
 package io.github.atg13.handnotes.gallery
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ui.theme.HandnotesTheme
@@ -25,7 +28,7 @@ class GalleryScreenTest {
 
     private fun setContent(
         state: GalleryUiState,
-        actions: GalleryActions = GalleryActions(onChooseFolder = {}, onRefresh = {}),
+        actions: GalleryActions = GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}),
     ) {
         composeTestRule.setContent {
             HandnotesTheme(dynamicColor = false) {
@@ -39,7 +42,7 @@ class GalleryScreenTest {
         var chooseCount = 0
         setContent(
             GalleryUiState(content = GalleryContent.NoFolder),
-            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = {}),
+            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = {}, onQueryChange = {}),
         )
 
         composeTestRule.onNodeWithText("Choose a folder for your notes").assertIsDisplayed()
@@ -102,7 +105,7 @@ class GalleryScreenTest {
         var refreshCount = 0
         setContent(
             GalleryUiState(content = GalleryContent.FolderUnavailable),
-            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = { refreshCount++ }),
+            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = { refreshCount++ }, onQueryChange = {}),
         )
 
         composeTestRule.onNodeWithTag("folder-unavailable").assertIsDisplayed()
@@ -130,15 +133,193 @@ class GalleryScreenTest {
         composeTestRule.onNodeWithTag("refresh-button").assertIsNotEnabled()
         composeTestRule.onNodeWithContentDescription("Scanning").assertIsDisplayed()
     }
+
+    @Test
+    fun searchFieldIsShownForNotesWhenFolderConfigured() {
+        val sections = listOf(DaySection("Today", listOf(note("a.jpg"))))
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("search-field").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Search notes").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchFieldIsShownForEmptyAndNoResultsWhenFolderConfigured() {
+        setContent(
+            GalleryUiState(content = GalleryContent.Empty, folderName = "Handnotes"),
+        )
+        composeTestRule.onNodeWithTag("search-field").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchFieldIsShownForNoResultsWhenFolderConfigured() {
+        setContent(
+            GalleryUiState(content = GalleryContent.NoResults, folderName = "Handnotes", query = "xyz"),
+        )
+        composeTestRule.onNodeWithTag("search-field").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchFieldIsHiddenWhileLoading() {
+        setContent(
+            GalleryUiState(content = GalleryContent.Loading, folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("search-field").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchFieldIsHiddenWithoutFolder() {
+        setContent(
+            GalleryUiState(content = GalleryContent.Empty, folderName = null),
+        )
+
+        composeTestRule.onNodeWithTag("search-field").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchFieldIsHiddenForNoFolder() {
+        setContent(
+            GalleryUiState(content = GalleryContent.NoFolder, folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("search-field").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchFieldIsHiddenForFolderUnavailable() {
+        setContent(
+            GalleryUiState(content = GalleryContent.FolderUnavailable, folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("search-field").assertDoesNotExist()
+    }
+
+    @Test
+    fun typingInSearchFieldInvokesOnQueryChange() {
+        var latestQuery: String? = null
+        val sections = listOf(DaySection("Today", listOf(note("a.jpg"))))
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = { latestQuery = it },
+            ),
+        )
+
+        composeTestRule.onNodeWithTag("search-field").performTextInput("chemistry")
+
+        assertEquals("chemistry", latestQuery)
+    }
+
+    @Test
+    fun clearSearchButtonInvokesOnQueryChangeWithEmptyString() {
+        var latestQuery: String? = null
+        val sections = listOf(DaySection("Today", listOf(note("a.jpg"))))
+        setContent(
+            GalleryUiState(
+                content = GalleryContent.Notes(sections),
+                folderName = "Handnotes",
+                query = "chem",
+            ),
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = { latestQuery = it },
+            ),
+        )
+
+        composeTestRule.onNodeWithContentDescription("Clear search").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("clear-search-button").performClick()
+
+        assertEquals("", latestQuery)
+    }
+
+    @Test
+    fun noResultsShowsMessageAndClearSearchInvokesOnQueryChange() {
+        var latestQuery: String? = null
+        setContent(
+            GalleryUiState(
+                content = GalleryContent.NoResults,
+                folderName = "Handnotes",
+                query = "astronomy",
+            ),
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = { latestQuery = it },
+            ),
+        )
+
+        composeTestRule.onNodeWithTag("gallery-no-results").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No notes match your search").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Try a different word from the caption, tags or OCR text.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("clear-search-no-results").performClick()
+
+        assertEquals("", latestQuery)
+    }
+
+    @Test
+    fun pendingAndProcessingNotesShowIndexingBadge() {
+        val sections =
+            listOf(
+                DaySection(
+                    label = "Today",
+                    notes =
+                        listOf(
+                            note("p.jpg", OcrState.Pending),
+                            note("q.jpg", OcrState.Processing),
+                        ),
+                ),
+            )
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("note-indexing-p.jpg").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("note-indexing-q.jpg").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Indexing…").assertCountEquals(2)
+    }
+
+    @Test
+    fun failedNoteShowsTextFailedBadge() {
+        val sections = listOf(DaySection(label = "Today", notes = listOf(note("f.jpg", OcrState.Failed))))
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("note-ocr-failed-f.jpg").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Text failed").assertIsDisplayed()
+    }
+
+    @Test
+    fun doneNoteShowsNoBadge() {
+        val sections = listOf(DaySection(label = "Today", notes = listOf(note("d.jpg", OcrState.Done))))
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+        )
+
+        composeTestRule.onNodeWithTag("note-indexing-d.jpg").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("note-ocr-failed-d.jpg").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Indexing…").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Text failed").assertDoesNotExist()
+    }
 }
 
-private fun note(id: String) =
-    Note(
-        id = id,
-        contentUri = "content://doc/$id",
-        capturedAt = 1000L,
-        caption = "",
-        tags = emptyList(),
-        ocrText = "",
-        ocrState = OcrState.Pending,
-    )
+private fun note(
+    id: String,
+    ocrState: OcrState = OcrState.Pending,
+) = Note(
+    id = id,
+    contentUri = "content://doc/$id",
+    capturedAt = 1000L,
+    caption = "",
+    tags = emptyList(),
+    ocrText = "",
+    ocrState = ocrState,
+)

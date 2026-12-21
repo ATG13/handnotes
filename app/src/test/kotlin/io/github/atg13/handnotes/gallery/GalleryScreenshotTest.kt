@@ -28,7 +28,7 @@ class GalleryScreenshotTest {
             HandnotesTheme(darkTheme = darkTheme, dynamicColor = false) {
                 GalleryScreen(
                     state = state,
-                    actions = GalleryActions(onChooseFolder = {}, onRefresh = {}),
+                    actions = GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}),
                 )
             }
         }
@@ -66,6 +66,7 @@ class GalleryScreenshotTest {
     private fun note(
         id: String,
         capturedAt: Long,
+        ocrState: OcrState = OcrState.Pending,
     ) = Note(
         id = id,
         contentUri = "content://doc/$id",
@@ -73,7 +74,7 @@ class GalleryScreenshotTest {
         caption = "",
         tags = emptyList(),
         ocrText = "",
-        ocrState = OcrState.Pending,
+        ocrState = ocrState,
     )
 
     @Test
@@ -104,6 +105,37 @@ class GalleryScreenshotTest {
         screenshot(
             GalleryUiState(content = GalleryContent.FolderUnavailable, folderName = "Handnotes"),
             "gallery_folder_unavailable",
+        )
+    }
+
+    @Test
+    fun noResults() {
+        screenshot(
+            GalleryUiState(
+                content = GalleryContent.NoResults,
+                folderName = "Handnotes",
+                query = "astronomy",
+            ),
+            "gallery_no_results",
+        )
+    }
+
+    @Test
+    fun notesIndexingLight() {
+        val today =
+            listOf(
+                note("pending.jpg", 1797853200000L, OcrState.Pending),
+                note("processing.jpg", 1797853100000L, OcrState.Processing),
+                note("failed.jpg", 1797853000000L, OcrState.Failed),
+                note("done.jpg", 1797852900000L, OcrState.Done),
+            )
+        screenshot(
+            GalleryUiState(
+                content = GalleryContent.Notes(listOf(DaySection("Today", today))),
+                folderName = "Handnotes",
+                query = "chem",
+            ),
+            "gallery_notes_indexing_light",
         )
     }
 }

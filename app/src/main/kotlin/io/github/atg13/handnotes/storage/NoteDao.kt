@@ -21,4 +21,29 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE ocrState IN ('Pending', 'Processing'))")
+    suspend fun hasPendingOcr(): Boolean
+
+    @Query(
+        "SELECT * FROM notes WHERE ocrState IN ('Pending', 'Processing') " +
+            "ORDER BY capturedAt ASC, id ASC LIMIT 1",
+    )
+    suspend fun nextPendingOcr(): NoteEntity?
+
+    @Query("UPDATE notes SET ocrState = 'Pending' WHERE ocrState = 'Processing'")
+    suspend fun resetProcessingOcr()
+
+    @Query("UPDATE notes SET ocrState = :state WHERE id = :id")
+    suspend fun updateOcrState(
+        id: String,
+        state: String,
+    )
+
+    @Query("UPDATE notes SET ocrText = :ocrText, ocrState = :state WHERE id = :id")
+    suspend fun updateOcr(
+        id: String,
+        ocrText: String,
+        state: String,
+    )
 }

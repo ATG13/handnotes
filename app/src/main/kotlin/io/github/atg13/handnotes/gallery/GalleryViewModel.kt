@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.ScanResult
+import io.github.atg13.handnotes.library.searchNotes
 import io.github.atg13.handnotes.storage.NoteRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,7 @@ data class GalleryUiState(
     val content: GalleryContent = GalleryContent.Loading,
     val scanning: Boolean = false,
     val folderName: String? = null,
+    val query: String = "",
 )
 
 sealed interface GalleryContent {
@@ -28,6 +30,8 @@ sealed interface GalleryContent {
     data object FolderUnavailable : GalleryContent
 
     data object Empty : GalleryContent
+
+    data object NoResults : GalleryContent
 
     data class Notes(
         val sections: List<DaySection>,
@@ -58,7 +62,8 @@ class GalleryViewModel
                     latestNotes = notes
                     val result = lastResult
                     if (result is ScanResult.Synced) {
-                        _state.value = _state.value.copy(content = contentFor(result, notes))
+                        _state.value =
+                            _state.value.copy(content = contentFor(result, notes, _state.value.query))
                     }
                 }
             }
@@ -75,6 +80,15 @@ class GalleryViewModel
 
         fun onRefresh() {
             viewModelScope.launch { refresh() }
+        }
+
+        fun onQueryChange(query: String) {
+            _state.value = _state.value.copy(query = query)
+            val result = lastResult
+            if (result is ScanResult.Synced) {
+                _state.value =
+                    _state.value.copy(content = contentFor(result, latestNotes, query))
+            }
         }
 
         private suspend fun refresh() {
@@ -94,7 +108,7 @@ class GalleryViewModel
             latestNotes = notes
             _state.value =
                 _state.value.copy(
-                    content = contentFor(result, notes),
+                    content = contentFor(result, notes, _state.value.query),
                     scanning = false,
                 )
         }
@@ -102,6 +116,7 @@ class GalleryViewModel
         private fun contentFor(
             result: ScanResult,
             notes: List<Note>,
+            query: String,
         ): GalleryContent =
             when (result) {
                 ScanResult.NotConfigured -> {
@@ -113,10 +128,15 @@ class GalleryViewModel
                 }
 
                 is ScanResult.Synced -> {
-                    if (notes.isEmpty()) {
+                    if (notes.isEmpty() && query.isBlank()) {
                         GalleryContent.Empty
                     } else {
-                        GalleryContent.Notes(groupByDay(notes, clock))
+                        val filtered = searchNotes(notes, query)
+                        if (filtered.isEmpty()) {
+                            GalleryContent.NoResults
+                        } else {
+                            GalleryContent.Notes(groupByDay(filtered, clock))
+                        }
                     }
                 }
             }

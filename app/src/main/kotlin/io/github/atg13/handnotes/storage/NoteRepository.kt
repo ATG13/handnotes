@@ -6,11 +6,15 @@ import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.NoteFolder
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.library.ScanResult
+import io.github.atg13.handnotes.ocr.OcrEngine
+import io.github.atg13.handnotes.ocr.OcrResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.time.Clock
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,9 +24,11 @@ class NoteRepository
     constructor(
         private val dao: NoteDao,
         private val noteFolder: NoteFolder,
-        val clock: Clock,
-        @param:ApplicationScope val scope: CoroutineScope,
+        private val ocrEngine: OcrEngine,
+        @param:ApplicationScope private val scope: CoroutineScope,
     ) {
+        private val ocrMutex = Mutex()
+
         val folder: Flow<ConfiguredFolder?> = noteFolder.folder
 
         val notes: Flow<List<Note>> =
@@ -57,12 +63,34 @@ class NoteRepository
             existing.keys
                 .filter { it !in imageIds }
                 .forEach { dao.deleteById(it) }
+            if (dao.hasPendingOcr()) {
+                scope.launch { processPendingOcr() }
+            }
             return ScanResult.Synced(images.size)
         }
 
         suspend fun setFolder(treeUri: String): ScanResult {
             noteFolder.setFolder(treeUri)
             return rescan()
+        }
+
+        private suspend fun processPendingOcr() {
+            ocrMutex.withLock {
+                dao.resetProcessingOcr()
+                while (true) {
+                    val note = dao.nextPendingOcr() ?: break
+                    dao.updateOcrState(note.id, OcrState.Processing.toString())
+                    when (val result = ocrEngine.recognize(note.contentUri)) {
+                        is OcrResult.Success -> {
+                            dao.updateOcr(note.id, result.text.trim(), OcrState.Done.toString())
+                        }
+
+                        is OcrResult.Failure -> {
+                            dao.updateOcrState(note.id, OcrState.Failed.toString())
+                        }
+                    }
+                }
+            }
         }
     }
 

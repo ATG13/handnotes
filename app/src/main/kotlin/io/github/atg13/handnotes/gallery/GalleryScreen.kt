@@ -16,14 +16,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.atg13.handnotes.R
 import io.github.atg13.handnotes.library.Note
+import io.github.atg13.handnotes.library.OcrState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +55,12 @@ fun GalleryScreen(
     actions: GalleryActions,
     modifier: Modifier = Modifier,
 ) {
+    val showSearchField =
+        state.folderName != null &&
+            when (state.content) {
+                GalleryContent.Loading, GalleryContent.NoFolder, GalleryContent.FolderUnavailable -> false
+                GalleryContent.Empty, GalleryContent.NoResults, is GalleryContent.Notes -> true
+            }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -62,10 +74,52 @@ fun GalleryScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            GalleryBody(state = state, actions = actions)
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (showSearchField) {
+                SearchField(query = state.query, onQueryChange = actions.onQueryChange)
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                GalleryBody(state = state, actions = actions)
+            }
         }
     }
+}
+
+@Composable
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        placeholder = { Text(stringResource(R.string.search_placeholder)) },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.testTag("clear-search-button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Clear,
+                        contentDescription = stringResource(R.string.search_clear),
+                    )
+                }
+            }
+        },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .testTag("search-field"),
+    )
 }
 
 @Composable
@@ -132,6 +186,21 @@ private fun GalleryBody(
                 body = stringResource(R.string.empty_body),
                 modifier = Modifier.testTag("gallery-empty"),
             )
+        }
+
+        GalleryContent.NoResults -> {
+            MessagePanel(
+                title = stringResource(R.string.gallery_no_results_title),
+                body = stringResource(R.string.gallery_no_results_body),
+                modifier = Modifier.testTag("gallery-no-results"),
+            ) {
+                TextButton(
+                    onClick = { actions.onQueryChange("") },
+                    modifier = Modifier.testTag("clear-search-no-results"),
+                ) {
+                    Text(stringResource(R.string.action_clear_search))
+                }
+            }
         }
 
         is GalleryContent.Notes -> {
@@ -227,6 +296,51 @@ private fun NoteCard(note: Note) {
             contentDescription = stringResource(R.string.note_photo_description),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
+        )
+        when (note.ocrState) {
+            OcrState.Pending, OcrState.Processing -> {
+                NoteBadge(
+                    text = stringResource(R.string.note_indexing),
+                    tag = "note-indexing-${note.id}",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                )
+            }
+
+            OcrState.Failed -> {
+                NoteBadge(
+                    text = stringResource(R.string.note_ocr_failed),
+                    tag = "note-ocr-failed-${note.id}",
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                )
+            }
+
+            OcrState.Done -> {}
+        }
+    }
+}
+
+@Composable
+private fun NoteBadge(
+    text: String,
+    tag: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(4.dp),
+        modifier = modifier.testTag(tag),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }

@@ -7,7 +7,17 @@ import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.library.ScanResult
+import io.github.atg13.handnotes.ocr.FakeOcrEngine
+import io.github.atg13.handnotes.ocr.OcrResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,17 +26,15 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class NoteRepositoryTest {
     private lateinit var db: HandnotesDatabase
     private lateinit var dao: NoteDao
     private lateinit var folder: InMemoryNoteFolder
+    private lateinit var ocrEngine: FakeOcrEngine
+    private lateinit var ocrScope: TestScope
     private lateinit var repository: NoteRepository
-    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-21T12:00:00Z"), ZoneOffset.UTC)
 
     @Before
     fun setUp() {
@@ -36,20 +44,19 @@ class NoteRepositoryTest {
                     ApplicationProvider.getApplicationContext(),
                     HandnotesDatabase::class.java,
                 ).allowMainThreadQueries()
+                .setQueryExecutor { it.run() }
+                .setTransactionExecutor { it.run() }
                 .build()
         dao = db.noteDao()
         folder = InMemoryNoteFolder()
-        repository =
-            NoteRepository(
-                dao,
-                folder,
-                clock,
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
-            )
+        ocrEngine = FakeOcrEngine()
+        ocrScope = TestScope(StandardTestDispatcher())
+        repository = NoteRepository(dao, folder, ocrEngine, ocrScope)
     }
 
     @After
     fun tearDown() {
+        ocrScope.cancel()
         db.close()
     }
 
@@ -171,5 +178,251 @@ class NoteRepositoryTest {
             repository.rescan()
 
             assertEquals(listOf("new.jpg", "mid.jpg", "old.jpg"), repository.notes.first().map { it.id })
+        }
+
+    @Test
+    fun rescanQueuesOcrAndPersistsSuccessTextAndDoneState() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            ocrEngine.result = OcrResult.Success("  Photosynthesis notes  ")
+
+            val result = repository.rescan()
+            ocrScope.advanceUntilIdle()
+
+            assertEquals(ScanResult.Synced(1), result)
+            assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(
+                listOf(
+                    Note(
+                        id = "a.jpg",
+                        contentUri = "content://doc/a",
+                        capturedAt = 1000L,
+                        caption = "",
+                        tags = emptyList(),
+                        ocrText = "Photosynthesis notes",
+                        ocrState = OcrState.Done,
+                    ),
+                ),
+                repository.notes.first(),
+            )
+        }
+
+    @Test
+    fun rescanProcessesPendingRowsFromPreviousRun() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "",
+                    tags = "",
+                    ocrText = "",
+                    ocrState = "Pending",
+                ),
+            )
+            ocrEngine.result = OcrResult.Success("Recovered text")
+
+            repository.rescan()
+            ocrScope.advanceUntilIdle()
+
+            assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(
+                "Recovered text",
+                repository.notes
+                    .first()
+                    .single()
+                    .ocrText,
+            )
+            assertEquals(
+                OcrState.Done,
+                repository.notes
+                    .first()
+                    .single()
+                    .ocrState,
+            )
+        }
+
+    @Test
+    fun rescanProcessesMultiplePendingNotesOldestFirstThenById() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("new.jpg", "content://doc/new", 3000L))
+            folder.addImage(FolderImage("b.jpg", "content://doc/b", 2000L))
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 2000L))
+            folder.addImage(FolderImage("old.jpg", "content://doc/old", 1000L))
+
+            repository.rescan()
+            ocrScope.advanceUntilIdle()
+
+            assertEquals(
+                listOf("content://doc/old", "content://doc/a", "content://doc/b", "content://doc/new"),
+                ocrEngine.calls,
+            )
+        }
+
+    @Test
+    fun rescanDoesNotBlockAndShowsProcessingWhileOcrIsInFlight() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            ocrEngine.gate = gate
+            ocrEngine.started = started
+
+            val result = repository.rescan()
+            ocrScope.runCurrent()
+
+            assertEquals(ScanResult.Synced(1), result)
+            started.await()
+            assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(
+                OcrState.Processing,
+                repository.notes
+                    .first()
+                    .single()
+                    .ocrState,
+            )
+
+            ocrEngine.result = OcrResult.Success("done")
+            gate.complete(Unit)
+            ocrScope.advanceUntilIdle()
+            assertEquals(
+                OcrState.Done,
+                repository.notes
+                    .first()
+                    .single()
+                    .ocrState,
+            )
+        }
+
+    @Test
+    fun rescanDoesNotCallOcrWhenNoPendingNotesExist() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Saved",
+                    tags = "",
+                    ocrText = "Already extracted",
+                    ocrState = "Done",
+                ),
+            )
+
+            repository.rescan()
+            ocrScope.advanceUntilIdle()
+
+            assertTrue(ocrEngine.calls.isEmpty())
+            assertEquals(
+                Note(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Saved",
+                    tags = emptyList(),
+                    ocrText = "Already extracted",
+                    ocrState = OcrState.Done,
+                ),
+                repository.notes.first().single(),
+            )
+        }
+
+    @Test
+    fun deletingNoteWhileOcrInFlightIsTolerated() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            ocrEngine.gate = gate
+            ocrEngine.started = started
+
+            repository.rescan()
+            ocrScope.runCurrent()
+            started.await()
+            folder.removeImage("a.jpg")
+            repository.rescan()
+
+            ocrEngine.result = OcrResult.Success("late text")
+            gate.complete(Unit)
+            ocrScope.advanceUntilIdle()
+
+            assertTrue(repository.notes.first().isEmpty())
+        }
+
+    @Test
+    fun ocrCompletionEmitsUpdatedNotesThroughNotesFlow() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            ocrEngine.result = OcrResult.Success("Extracted text")
+            val observedStates = mutableListOf<OcrState>()
+            val collector =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    repository.notes.collect { notes ->
+                        notes.singleOrNull()?.let { observedStates += it.ocrState }
+                    }
+                }
+            runCurrent()
+
+            repository.rescan()
+            ocrScope.advanceUntilIdle()
+            advanceUntilIdle()
+
+            assertEquals(OcrState.Done, observedStates.last())
+            assertEquals(
+                "Extracted text",
+                repository.notes
+                    .first()
+                    .single()
+                    .ocrText,
+            )
+            collector.cancel()
+        }
+
+    @Test
+    fun rescanMarksFailedOcrAndKeepsNoteMetadata() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = "school, exam",
+                    ocrText = "",
+                    ocrState = "Pending",
+                ),
+            )
+            ocrEngine.result = OcrResult.Failure("blurry")
+
+            repository.rescan()
+            ocrScope.advanceUntilIdle()
+
+            assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(
+                listOf(
+                    Note(
+                        id = "a.jpg",
+                        contentUri = "content://doc/a",
+                        capturedAt = 1000L,
+                        caption = "Chemistry",
+                        tags = listOf("school", "exam"),
+                        ocrText = "",
+                        ocrState = OcrState.Failed,
+                    ),
+                ),
+                repository.notes.first(),
+            )
         }
 }

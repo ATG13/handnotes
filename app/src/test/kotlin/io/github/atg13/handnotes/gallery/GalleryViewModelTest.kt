@@ -3,8 +3,12 @@ package io.github.atg13.handnotes.gallery
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.atg13.handnotes.library.FolderImage
+import io.github.atg13.handnotes.library.OcrState
+import io.github.atg13.handnotes.ocr.FakeOcrEngine
+import io.github.atg13.handnotes.ocr.OcrResult
 import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
+import io.github.atg13.handnotes.storage.NoteEntity
 import io.github.atg13.handnotes.storage.NoteRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +35,7 @@ import java.time.ZoneOffset
 class GalleryViewModelTest {
     private lateinit var db: HandnotesDatabase
     private lateinit var folder: InMemoryNoteFolder
+    private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var repository: NoteRepository
     private lateinit var viewModel: GalleryViewModel
     private val dispatcher = UnconfinedTestDispatcher()
@@ -49,7 +54,8 @@ class GalleryViewModelTest {
                 .setTransactionExecutor { it.run() }
                 .build()
         folder = InMemoryNoteFolder()
-        repository = NoteRepository(db.noteDao(), folder, clock, CoroutineScope(Dispatchers.Unconfined))
+        ocrEngine = FakeOcrEngine()
+        repository = NoteRepository(db.noteDao(), folder, ocrEngine, CoroutineScope(Dispatchers.Unconfined))
     }
 
     private fun createViewModel() = GalleryViewModel(repository, clock)
@@ -174,4 +180,156 @@ class GalleryViewModelTest {
                     .map { it.id },
             )
         }
+
+    @Test
+    fun queryFiltersByOcrTextCaptionAndTag() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1797853200000L))
+            folder.addImage(FolderImage("b.jpg", "content://doc/b", 1797853100000L))
+            folder.addImage(FolderImage("c.jpg", "content://doc/c", 1797853000000L))
+            db.noteDao().upsertAll(
+                listOf(
+                    entity("a.jpg", "content://doc/a", 1797853200000L, ocrText = "Photosynthesis notes"),
+                    entity("b.jpg", "content://doc/b", 1797853100000L, caption = "Biology revision"),
+                    entity("c.jpg", "content://doc/c", 1797853000000L, tags = "school, exam"),
+                ),
+            )
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onQueryChange("photosynthesis")
+            advanceUntilIdle()
+            assertEquals("photosynthesis", viewModel.state.value.query)
+            assertEquals(listOf("a.jpg"), noteIds(viewModel.state.value))
+
+            viewModel.onQueryChange("revision")
+            advanceUntilIdle()
+            assertEquals(listOf("b.jpg"), noteIds(viewModel.state.value))
+
+            viewModel.onQueryChange("exam")
+            advanceUntilIdle()
+            assertEquals(listOf("c.jpg"), noteIds(viewModel.state.value))
+        }
+
+    @Test
+    fun nonMatchingQueryShowsNoResults() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1797853200000L))
+            db.noteDao().upsert(
+                entity("a.jpg", "content://doc/a", 1797853200000L, ocrText = "Photosynthesis"),
+            )
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onQueryChange("astronomy")
+            advanceUntilIdle()
+
+            assertEquals(GalleryContent.NoResults, viewModel.state.value.content)
+            assertEquals("astronomy", viewModel.state.value.query)
+        }
+
+    @Test
+    fun clearingQueryRestoresNotes() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1797853200000L))
+            db.noteDao().upsert(
+                entity("a.jpg", "content://doc/a", 1797853200000L, ocrText = "Photosynthesis"),
+            )
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onQueryChange("astronomy")
+            advanceUntilIdle()
+            assertEquals(GalleryContent.NoResults, viewModel.state.value.content)
+
+            viewModel.onQueryChange("")
+            advanceUntilIdle()
+
+            assertEquals("", viewModel.state.value.query)
+            assertEquals(listOf("a.jpg"), noteIds(viewModel.state.value))
+        }
+
+    @Test
+    fun queryRemainsAppliedAcrossRescan() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1797853200000L))
+            db.noteDao().upsert(
+                entity("a.jpg", "content://doc/a", 1797853200000L, ocrText = "Photosynthesis"),
+            )
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onQueryChange("photosynthesis")
+            advanceUntilIdle()
+            assertEquals(listOf("a.jpg"), noteIds(viewModel.state.value))
+            folder.addImage(FolderImage("b.jpg", "content://doc/b", 1797853300000L))
+
+            viewModel.onRefresh()
+            advanceUntilIdle()
+
+            assertEquals("photosynthesis", viewModel.state.value.query)
+            assertEquals(listOf("a.jpg"), noteIds(viewModel.state.value))
+        }
+
+    @Test
+    fun liveOcrCompletionMakesNoteAppearUnderActiveQuery() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1797853200000L))
+            val gate = CompletableDeferred<Unit>()
+            ocrEngine.gate = gate
+            ocrEngine.result = OcrResult.Success("Photosynthesis")
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onQueryChange("photosynthesis")
+            advanceUntilIdle()
+            assertEquals(GalleryContent.NoResults, viewModel.state.value.content)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val content = viewModel.state.value.content as GalleryContent.Notes
+            assertEquals(
+                listOf("a.jpg"),
+                content.sections
+                    .single()
+                    .notes
+                    .map { it.id },
+            )
+            assertEquals(
+                OcrState.Done,
+                content.sections
+                    .single()
+                    .notes
+                    .single()
+                    .ocrState,
+            )
+            assertEquals("photosynthesis", viewModel.state.value.query)
+        }
+
+    private fun entity(
+        id: String,
+        contentUri: String,
+        capturedAt: Long,
+        caption: String = "",
+        tags: String = "",
+        ocrText: String = "",
+    ) = NoteEntity(
+        id = id,
+        contentUri = contentUri,
+        capturedAt = capturedAt,
+        caption = caption,
+        tags = tags,
+        ocrText = ocrText,
+        ocrState = "Done",
+    )
+
+    private fun noteIds(state: GalleryUiState): List<String> =
+        (state.content as GalleryContent.Notes)
+            .sections
+            .flatMap { it.notes }
+            .map { it.id }
 }

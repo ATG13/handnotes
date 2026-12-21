@@ -30,6 +30,7 @@ fun AppRoot(modifier: Modifier = Modifier) {
             GalleryActions(
                 onChooseFolder = { folderPicker.launch(INITIAL_FOLDER_HINT) },
                 onRefresh = viewModel::onRefresh,
+                onQueryChange = viewModel::onQueryChange,
             ),
         modifier = modifier,
     )
