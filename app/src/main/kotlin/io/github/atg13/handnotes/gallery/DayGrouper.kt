@@ -4,7 +4,6 @@ import io.github.atg13.handnotes.library.Note
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
