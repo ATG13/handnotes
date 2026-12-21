@@ -18,7 +18,11 @@ Syncthing) can see them.
   are written into the folder.
 - Rescan reconciles the database with the folder: new images are inserted, missing files drop
   their rows, existing filenames keep their metadata.
-- The manifest declares no `INTERNET` permission and no analytics or crash-reporting SDK is used.
+- The manifest declares no `INTERNET` permission and no analytics or crash-reporting SDKs.
+  Transitive manifests (ML Kit datatransport, Media3) contribute `INTERNET` and
+  `ACCESS_NETWORK_STATE`; the app manifest strips both with `tools:node="remove"`, and CI dumps
+  the built APK permissions, failing if either reappears. The full emulator E2E journey (OCR,
+  capture, import, search, share) passes with only `CAMERA` granted in the APK.
 
 ## Consequences
 

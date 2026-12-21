@@ -24,7 +24,10 @@ network permission.
 
 ## Privacy
 
-- The manifest declares **no `INTERNET` permission**. No analytics or crash reporting SDKs.
+- The manifest declares no `INTERNET` permission, but transitive ML Kit datatransport and Media3
+  manifests add `INTERNET` and `ACCESS_NETWORK_STATE`. `AndroidManifest.xml` strips both with
+  `tools:node="remove"`; CI dumps the built APK permissions and fails if either reappears.
+- No analytics or crash reporting SDKs are used.
 - Images live as plain files in the folder you picked; captions, tags and OCR text live in a
   local Room database.
 - Cloud backup and device transfer are disabled for app data.
