@@ -96,6 +96,12 @@ share.
 See [GLOSSARY.md](GLOSSARY.md) for domain terms and [docs/adr](docs/adr) for architecture
 decisions.
 
+## Contributing and AI agents
+
+Read [AGENTS.md](AGENTS.md) for the repo map, commands, invariants and engineering rules.
+Compatibility entry points exist for Claude Code (`CLAUDE.md`) and GitHub Copilot
+(`.github/copilot-instructions.md`); both defer to `AGENTS.md`.
+
 ## License and OCR note
 
 Source code is licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)).
