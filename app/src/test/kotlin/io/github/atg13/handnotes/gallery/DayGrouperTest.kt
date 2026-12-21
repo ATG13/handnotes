@@ -2,6 +2,8 @@ package io.github.atg13.handnotes.gallery
 
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
+import org.junit.Assert.assertEquals
+import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
