@@ -1,23 +1,58 @@
 package io.github.atg13.handnotes.ui
 
-import android.net.Uri
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.atg13.handnotes.R
 import io.github.atg13.handnotes.gallery.GalleryActions
 import io.github.atg13.handnotes.gallery.GalleryScreen
 import io.github.atg13.handnotes.gallery.GalleryViewModel
+import io.github.atg13.handnotes.viewer.NoteViewerActions
+import io.github.atg13.handnotes.viewer.NoteViewerScreen
+import io.github.atg13.handnotes.viewer.NoteViewerViewModel
+import io.github.atg13.handnotes.viewer.ViewerContent
+import io.github.atg13.handnotes.viewer.ViewerPanel
 
 private val INITIAL_FOLDER_HINT =
     "content://com.android.externalstorage.documents/document/primary%3APictures%2FHandnotes".toUri()
 
 @Composable
 fun AppRoot(modifier: Modifier = Modifier) {
+    var selectedNoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val noteId = selectedNoteId
+    if (noteId == null) {
+        GalleryRoute(
+            modifier = modifier,
+            onNoteClick = { selectedNoteId = it },
+        )
+    } else {
+        NoteViewerRoute(
+            noteId = noteId,
+            onClose = { selectedNoteId = null },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun GalleryRoute(
+    onNoteClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val viewModel: GalleryViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val folderPicker =
@@ -31,7 +66,64 @@ fun AppRoot(modifier: Modifier = Modifier) {
                 onChooseFolder = { folderPicker.launch(INITIAL_FOLDER_HINT) },
                 onRefresh = viewModel::onRefresh,
                 onQueryChange = viewModel::onQueryChange,
+                onNoteClick = onNoteClick,
             ),
         modifier = modifier,
     )
+}
+
+@Composable
+private fun NoteViewerRoute(
+    noteId: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewModel: NoteViewerViewModel = hiltViewModel(key = "viewer:$noteId")
+    LaunchedEffect(noteId) { viewModel.open(noteId) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val shareChooserTitle = stringResource(R.string.share_chooser_title)
+    BackHandler { onClose() }
+    LaunchedEffect(state.content) {
+        if (state.content == ViewerContent.Missing) onClose()
+    }
+    NoteViewerScreen(
+        state = state,
+        actions =
+            NoteViewerActions(
+                onBack = onClose,
+                onShare = { note -> shareNote(context, note.contentUri, shareChooserTitle) },
+                onRetryOcr = viewModel::onRetryOcr,
+                onEdit = viewModel::onEditRequested,
+                onCaptionChange = viewModel::onCaptionChange,
+                onTagsChange = viewModel::onTagsChange,
+                onOcrTextChange = viewModel::onOcrTextChange,
+                onSaveEdits = viewModel::onSaveEdits,
+                onDismissPanel = {
+                    when (state.panel) {
+                        is ViewerPanel.EditDraft -> viewModel.onEditDismiss()
+                        ViewerPanel.DeleteConfirm -> viewModel.onDeleteDismiss()
+                        null -> Unit
+                    }
+                },
+                onDelete = viewModel::onDeleteRequested,
+                onConfirmDelete = viewModel::confirmDelete,
+            ),
+        modifier = modifier,
+    )
+}
+
+private fun shareNote(
+    context: Context,
+    contentUri: String,
+    chooserTitle: String,
+) {
+    val sendIntent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "image/*"
+            putExtra(Intent.EXTRA_STREAM, contentUri.toUri())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    val chooser = Intent.createChooser(sendIntent, chooserTitle)
+    context.startActivity(chooser)
 }

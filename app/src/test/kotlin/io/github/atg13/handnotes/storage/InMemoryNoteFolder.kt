@@ -14,6 +14,7 @@ class InMemoryNoteFolder : NoteFolder {
     private val images = linkedMapOf<String, FolderImage>()
     private val contents = mutableMapOf<String, ByteArray>()
     var unavailable: Boolean = false
+    var failDelete: Boolean = false
     private val folderGate = CompletableDeferred<Unit>()
     var holdFolder: Boolean = false
     var listGate: CompletableDeferred<Unit>? = null
@@ -55,5 +56,11 @@ class InMemoryNoteFolder : NoteFolder {
         bytes: ByteArray,
     ): FolderImage? = null
 
-    override suspend fun deleteImage(filename: String): Boolean = images.remove(filename) != null
+    override suspend fun deleteImage(filename: String): Boolean =
+        if (failDelete) {
+            false
+        } else {
+            images.remove(filename) !=
+                null
+        }
 }

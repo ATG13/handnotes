@@ -28,7 +28,8 @@ class GalleryScreenTest {
 
     private fun setContent(
         state: GalleryUiState,
-        actions: GalleryActions = GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}),
+        actions: GalleryActions =
+            GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}, onNoteClick = {}),
     ) {
         composeTestRule.setContent {
             HandnotesTheme(dynamicColor = false) {
@@ -42,7 +43,7 @@ class GalleryScreenTest {
         var chooseCount = 0
         setContent(
             GalleryUiState(content = GalleryContent.NoFolder),
-            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = {}, onQueryChange = {}),
+            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = {}, onQueryChange = {}, onNoteClick = {}),
         )
 
         composeTestRule.onNodeWithText("Choose a folder for your notes").assertIsDisplayed()
@@ -105,7 +106,9 @@ class GalleryScreenTest {
         var refreshCount = 0
         setContent(
             GalleryUiState(content = GalleryContent.FolderUnavailable),
-            GalleryActions(onChooseFolder = { chooseCount++ }, onRefresh = { refreshCount++ }, onQueryChange = {}),
+            GalleryActions(onChooseFolder = {
+                chooseCount++
+            }, onRefresh = { refreshCount++ }, onQueryChange = {}, onNoteClick = {}),
         )
 
         composeTestRule.onNodeWithTag("folder-unavailable").assertIsDisplayed()
@@ -207,6 +210,7 @@ class GalleryScreenTest {
                 onChooseFolder = {},
                 onRefresh = {},
                 onQueryChange = { latestQuery = it },
+                onNoteClick = {},
             ),
         )
 
@@ -229,6 +233,7 @@ class GalleryScreenTest {
                 onChooseFolder = {},
                 onRefresh = {},
                 onQueryChange = { latestQuery = it },
+                onNoteClick = {},
             ),
         )
 
@@ -251,6 +256,7 @@ class GalleryScreenTest {
                 onChooseFolder = {},
                 onRefresh = {},
                 onQueryChange = { latestQuery = it },
+                onNoteClick = {},
             ),
         )
 
@@ -281,8 +287,8 @@ class GalleryScreenTest {
             GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
         )
 
-        composeTestRule.onNodeWithTag("note-indexing-p.jpg").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("note-indexing-q.jpg").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("note-indexing-p.jpg", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("note-indexing-q.jpg", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Indexing…").assertCountEquals(2)
     }
 
@@ -293,7 +299,7 @@ class GalleryScreenTest {
             GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
         )
 
-        composeTestRule.onNodeWithTag("note-ocr-failed-f.jpg").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("note-ocr-failed-f.jpg", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Text failed").assertIsDisplayed()
     }
 
@@ -308,6 +314,25 @@ class GalleryScreenTest {
         composeTestRule.onNodeWithTag("note-ocr-failed-d.jpg").assertDoesNotExist()
         composeTestRule.onNodeWithText("Indexing…").assertDoesNotExist()
         composeTestRule.onNodeWithText("Text failed").assertDoesNotExist()
+    }
+
+    @Test
+    fun clickingNoteCardInvokesOnNoteClickWithId() {
+        var clickedId: String? = null
+        val sections = listOf(DaySection("Today", listOf(note("a.jpg"), note("b.jpg"))))
+        setContent(
+            GalleryUiState(content = GalleryContent.Notes(sections), folderName = "Handnotes"),
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = { clickedId = it },
+            ),
+        )
+
+        composeTestRule.onNodeWithTag("note-card-b.jpg").performClick()
+
+        assertEquals("b.jpg", clickedId)
     }
 }
 

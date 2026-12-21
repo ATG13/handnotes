@@ -13,6 +13,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY capturedAt DESC, id DESC")
     suspend fun getAll(): List<NoteEntity>
 
+    @Query("SELECT * FROM notes WHERE id = :id")
+    fun observeById(id: String): Flow<NoteEntity?>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun getById(id: String): NoteEntity?
+
     @Upsert
     suspend fun upsert(note: NoteEntity)
 
@@ -45,5 +51,13 @@ interface NoteDao {
         id: String,
         ocrText: String,
         state: String,
+    )
+
+    @Query("UPDATE notes SET caption = :caption, tags = :tags, ocrText = :ocrText WHERE id = :id")
+    suspend fun updateMetadata(
+        id: String,
+        caption: String,
+        tags: String,
+        ocrText: String,
     )
 }

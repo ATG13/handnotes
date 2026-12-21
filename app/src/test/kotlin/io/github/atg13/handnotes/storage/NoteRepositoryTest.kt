@@ -425,4 +425,200 @@ class NoteRepositoryTest {
                 repository.notes.first(),
             )
         }
+
+    @Test
+    fun observeNoteEmitsMappedNoteAndNullAfterDeletion() =
+        runTest {
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = "school, exam",
+                    ocrText = "H2O",
+                    ocrState = "Failed",
+                ),
+            )
+
+            assertEquals(
+                Note(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = listOf("school", "exam"),
+                    ocrText = "H2O",
+                    ocrState = OcrState.Failed,
+                ),
+                repository.observeNote("a.jpg").first(),
+            )
+
+            dao.deleteById("a.jpg")
+
+            assertEquals(null, repository.observeNote("a.jpg").first())
+        }
+
+    @Test
+    fun updateMetadataPersistsCaptionTagsAndOcrTextWhileKeepingOcrState() =
+        runTest {
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Old caption",
+                    tags = "old",
+                    ocrText = "Old ocr",
+                    ocrState = "Failed",
+                ),
+            )
+
+            repository.updateMetadata("a.jpg", "New caption", listOf("school", "exam"), "New ocr")
+
+            assertEquals(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "New caption",
+                    tags = "school,exam",
+                    ocrText = "New ocr",
+                    ocrState = "Failed",
+                ),
+                dao.getById("a.jpg"),
+            )
+        }
+
+    @Test
+    fun deleteNoteRemovesImageAndRowAndReturnsTrue() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            folder.addImage(FolderImage("b.jpg", "content://doc/b", 2000L))
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "",
+                    tags = "",
+                    ocrText = "",
+                    ocrState = "Done",
+                ),
+            )
+
+            val deleted = repository.deleteNote("a.jpg")
+
+            assertTrue(deleted)
+            assertEquals(listOf("b.jpg"), folder.listImages()?.map { it.filename })
+            assertEquals(null, dao.getById("a.jpg"))
+        }
+
+    @Test
+    fun deleteNoteReturnsFalseAndKeepsRowWhenImageDeletionFails() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            folder.failDelete = true
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Keep me",
+                    tags = "",
+                    ocrText = "",
+                    ocrState = "Done",
+                ),
+            )
+
+            val deleted = repository.deleteNote("a.jpg")
+
+            assertEquals(false, deleted)
+            assertEquals(listOf("a.jpg"), folder.listImages()?.map { it.filename })
+            assertEquals("Keep me", dao.getById("a.jpg")?.caption)
+        }
+
+    @Test
+    fun retryOcrOnFailedNoteRunsEngineAndEndsDone() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = "school, exam",
+                    ocrText = "Old ocr",
+                    ocrState = "Failed",
+                ),
+            )
+            ocrEngine.result = OcrResult.Success("  Fresh text  ")
+
+            repository.retryOcr("a.jpg")
+            ocrScope.advanceUntilIdle()
+
+            assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(
+                Note(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = listOf("school", "exam"),
+                    ocrText = "Fresh text",
+                    ocrState = OcrState.Done,
+                ),
+                repository.observeNote("a.jpg").first(),
+            )
+        }
+
+    @Test
+    fun retryOcrEndsFailedWhenEngineFails() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a", 1000L))
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = "",
+                    ocrText = "Old ocr",
+                    ocrState = "Failed",
+                ),
+            )
+            ocrEngine.result = OcrResult.Failure("unreadable")
+
+            repository.retryOcr("a.jpg")
+            ocrScope.advanceUntilIdle()
+
+            assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(
+                Note(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Chemistry",
+                    tags = emptyList(),
+                    ocrText = "Old ocr",
+                    ocrState = OcrState.Failed,
+                ),
+                repository.observeNote("a.jpg").first(),
+            )
+        }
+
+    @Test
+    fun retryOcrIgnoresMissingNote() =
+        runTest {
+            repository.retryOcr("missing.jpg")
+            ocrScope.advanceUntilIdle()
+
+            assertTrue(ocrEngine.calls.isEmpty())
+            assertEquals(null, repository.observeNote("missing.jpg").first())
+        }
 }

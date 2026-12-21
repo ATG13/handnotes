@@ -4,4 +4,5 @@ data class GalleryActions(
     val onChooseFolder: () -> Unit,
     val onRefresh: () -> Unit,
     val onQueryChange: (String) -> Unit,
+    val onNoteClick: (String) -> Unit,
 )

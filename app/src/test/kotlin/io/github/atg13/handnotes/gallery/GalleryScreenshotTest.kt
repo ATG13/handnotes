@@ -28,7 +28,7 @@ class GalleryScreenshotTest {
             HandnotesTheme(darkTheme = darkTheme, dynamicColor = false) {
                 GalleryScreen(
                     state = state,
-                    actions = GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}),
+                    actions = GalleryActions(onChooseFolder = {}, onRefresh = {}, onQueryChange = {}, onNoteClick = {}),
                 )
             }
         }

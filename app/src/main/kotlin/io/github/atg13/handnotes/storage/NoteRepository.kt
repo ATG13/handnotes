@@ -34,6 +34,30 @@ class NoteRepository
         val notes: Flow<List<Note>> =
             dao.observeAll().map { entities -> entities.map { it.toDomain() } }
 
+        fun observeNote(id: String): Flow<Note?> = dao.observeById(id).map { it?.toDomain() }
+
+        suspend fun updateMetadata(
+            noteId: String,
+            caption: String,
+            tags: List<String>,
+            ocrText: String,
+        ) {
+            dao.updateMetadata(noteId, caption, tags.joinToString(","), ocrText)
+        }
+
+        suspend fun retryOcr(noteId: String) {
+            if (dao.getById(noteId) == null) return
+            dao.updateOcrState(noteId, OcrState.Pending.toString())
+            scope.launch { processPendingOcr() }
+        }
+
+        suspend fun deleteNote(noteId: String): Boolean {
+            if (dao.getById(noteId) == null) return false
+            if (!noteFolder.deleteImage(noteId)) return false
+            dao.deleteById(noteId)
+            return true
+        }
+
         suspend fun rescan(): ScanResult {
             if (noteFolder.folder.first() == null) return ScanResult.NotConfigured
             val images = noteFolder.listImages() ?: return ScanResult.FolderUnavailable

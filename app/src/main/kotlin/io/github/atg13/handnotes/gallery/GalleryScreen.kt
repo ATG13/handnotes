@@ -1,6 +1,7 @@
 package io.github.atg13.handnotes.gallery
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -204,7 +205,7 @@ private fun GalleryBody(
         }
 
         is GalleryContent.Notes -> {
-            NotesGrid(content.sections)
+            NotesGrid(content.sections, actions.onNoteClick)
         }
     }
 }
@@ -251,7 +252,10 @@ private fun MessagePanel(
 }
 
 @Composable
-private fun NotesGrid(sections: List<DaySection>) {
+private fun NotesGrid(
+    sections: List<DaySection>,
+    onNoteClick: (String) -> Unit,
+) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         contentPadding = PaddingValues(12.dp),
@@ -274,14 +278,17 @@ private fun NotesGrid(sections: List<DaySection>) {
                 items = section.notes,
                 key = { it.id },
             ) { note ->
-                NoteCard(note)
+                NoteCard(note, onClick = { onNoteClick(note.id) })
             }
         }
     }
 }
 
 @Composable
-private fun NoteCard(note: Note) {
+private fun NoteCard(
+    note: Note,
+    onClick: () -> Unit,
+) {
     Box(
         modifier =
             Modifier
@@ -289,6 +296,7 @@ private fun NoteCard(note: Note) {
                 .aspectRatio(0.75f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClick = onClick)
                 .testTag("note-card-${note.id}"),
     ) {
         AsyncImage(
