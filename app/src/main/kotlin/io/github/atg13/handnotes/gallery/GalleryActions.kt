@@ -8,4 +8,5 @@ data class GalleryActions(
     val onCapturePhoto: () -> Unit,
     val onImportImage: () -> Unit,
     val onImportErrorShown: () -> Unit,
+    val onOpenSettings: () -> Unit,
 )

@@ -37,6 +37,7 @@ class GalleryScreenshotTest {
                             onCapturePhoto = {},
                             onImportImage = {},
                             onImportErrorShown = {},
+                            onOpenSettings = {},
                         ),
                 )
             }

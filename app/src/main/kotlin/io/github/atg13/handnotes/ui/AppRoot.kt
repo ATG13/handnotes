@@ -23,6 +23,9 @@ import io.github.atg13.handnotes.capture.CaptureRoute
 import io.github.atg13.handnotes.gallery.GalleryActions
 import io.github.atg13.handnotes.gallery.GalleryScreen
 import io.github.atg13.handnotes.gallery.GalleryViewModel
+import io.github.atg13.handnotes.settings.SettingsActions
+import io.github.atg13.handnotes.settings.SettingsScreen
+import io.github.atg13.handnotes.settings.SettingsViewModel
 import io.github.atg13.handnotes.viewer.NoteViewerActions
 import io.github.atg13.handnotes.viewer.NoteViewerScreen
 import io.github.atg13.handnotes.viewer.NoteViewerViewModel
@@ -34,8 +37,10 @@ private val INITIAL_FOLDER_HINT =
 
 @Composable
 fun AppRoot(modifier: Modifier = Modifier) {
+    val galleryVm: GalleryViewModel = hiltViewModel()
     var selectedNoteId by rememberSaveable { mutableStateOf<String?>(null) }
     var captureOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val noteId = selectedNoteId
     when {
         noteId != null -> {
@@ -53,13 +58,44 @@ fun AppRoot(modifier: Modifier = Modifier) {
             )
         }
 
+        settingsOpen -> {
+            val settingsVm: SettingsViewModel = hiltViewModel()
+            val state by settingsVm.state.collectAsStateWithLifecycle()
+            val folderPicker =
+                rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                    uri?.let { settingsVm.onFolderChosen(it.toString()) }
+                }
+            val close = {
+                galleryVm.onRefresh()
+                settingsOpen = false
+            }
+            BackHandler { close() }
+            SettingsScreen(
+                state = state,
+                actions =
+                    SettingsActions(
+                        onBack = close,
+                        onThemeSelected = settingsVm::onThemeSelected,
+                        onChooseFolder = { folderPicker.launch(INITIAL_FOLDER_HINT) },
+                        onRescan = settingsVm::onRescan,
+                    ),
+                modifier = modifier,
+            )
+        }
+
         else -> {
             GalleryRoute(
+                viewModel = galleryVm,
                 onNoteClick = {
                     captureOpen = false
+                    settingsOpen = false
                     selectedNoteId = it
                 },
                 onCapturePhoto = { captureOpen = true },
+                onOpenSettings = {
+                    captureOpen = false
+                    settingsOpen = true
+                },
                 modifier = modifier,
             )
         }
@@ -68,11 +104,12 @@ fun AppRoot(modifier: Modifier = Modifier) {
 
 @Composable
 private fun GalleryRoute(
+    viewModel: GalleryViewModel,
     onNoteClick: (String) -> Unit,
     onCapturePhoto: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: GalleryViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val folderPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -97,6 +134,7 @@ private fun GalleryRoute(
                     )
                 },
                 onImportErrorShown = viewModel::onImportErrorShown,
+                onOpenSettings = onOpenSettings,
             ),
         modifier = modifier,
     )

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -93,6 +94,15 @@ fun GalleryScreen(
                     }
                     if (state.folderName != null) {
                         RefreshAction(scanning = state.scanning, onRefresh = actions.onRefresh)
+                    }
+                    IconButton(
+                        onClick = actions.onOpenSettings,
+                        modifier = Modifier.testTag("settings-button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.action_settings),
+                        )
                     }
                 },
             )

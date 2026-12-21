@@ -14,6 +14,7 @@ class InMemoryNoteFolder : NoteFolder {
     private val images = linkedMapOf<String, FolderImage>()
     private val contents = mutableMapOf<String, ByteArray>()
     var unavailable: Boolean = false
+    var failList: Boolean = false
     var failDelete: Boolean = false
     var failWrite: Boolean = false
     var writeCapturedAt: Long = 3000L
@@ -36,6 +37,10 @@ class InMemoryNoteFolder : NoteFolder {
         unavailable = false
     }
 
+    fun clearFolder() {
+        configured.value = null
+    }
+
     fun addImage(image: FolderImage) {
         images[image.filename] = image
         contents[image.filename] = byteArrayOf(1)
@@ -48,7 +53,7 @@ class InMemoryNoteFolder : NoteFolder {
 
     override suspend fun listImages(): List<FolderImage>? {
         listGate?.await()
-        return if (configured.value == null || unavailable) null else images.values.toList()
+        return if (configured.value == null || unavailable || failList) null else images.values.toList()
     }
 
     override suspend fun readImage(filename: String): ByteArray? = contents[filename]

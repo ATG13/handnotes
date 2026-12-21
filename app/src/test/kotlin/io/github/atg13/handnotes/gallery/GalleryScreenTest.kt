@@ -1,5 +1,6 @@
 package io.github.atg13.handnotes.gallery
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -37,6 +38,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
     ) {
         composeTestRule.setContent {
@@ -59,6 +61,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -130,6 +133,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -236,6 +240,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -262,6 +267,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -288,6 +294,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -361,6 +368,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -380,6 +388,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = {},
+                onOpenSettings = {},
             )
         val state =
             androidx.compose.runtime.mutableStateOf(
@@ -449,6 +458,7 @@ class GalleryScreenTest {
                 onCapturePhoto = { captureCount++ },
                 onImportImage = { importCount++ },
                 onImportErrorShown = {},
+                onOpenSettings = {},
             ),
         )
 
@@ -471,6 +481,7 @@ class GalleryScreenTest {
                 onCapturePhoto = {},
                 onImportImage = {},
                 onImportErrorShown = { dismissCount++ },
+                onOpenSettings = {},
             )
         val state =
             androidx.compose.runtime.mutableStateOf(
@@ -503,6 +514,58 @@ class GalleryScreenTest {
         state.value = state.value.copy(importError = null)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("import-error").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsButtonIsVisibleInEveryStateAndInvokesCallback() {
+        var settingsCount = 0
+        val actions =
+            GalleryActions(
+                onChooseFolder = {},
+                onRefresh = {},
+                onQueryChange = {},
+                onNoteClick = {},
+                onCapturePhoto = {},
+                onImportImage = {},
+                onImportErrorShown = {},
+                onOpenSettings = { settingsCount++ },
+            )
+        val state = mutableStateOf(GalleryUiState(content = GalleryContent.Loading))
+        composeTestRule.setContent {
+            HandnotesTheme(dynamicColor = false) {
+                GalleryScreen(state = state.value, actions = actions)
+            }
+        }
+
+        composeTestRule.onNodeWithTag("settings-button").assertIsDisplayed()
+
+        state.value = GalleryUiState(content = GalleryContent.NoFolder)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings-button").assertIsDisplayed()
+
+        state.value = GalleryUiState(content = GalleryContent.FolderUnavailable)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings-button").assertIsDisplayed()
+
+        state.value = GalleryUiState(content = GalleryContent.Empty)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings-button").assertIsDisplayed()
+
+        state.value = GalleryUiState(content = GalleryContent.NoResults, folderName = "Handnotes", query = "x")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings-button").assertIsDisplayed()
+
+        state.value =
+            GalleryUiState(
+                content = GalleryContent.Notes(listOf(DaySection("Today", listOf(note("a.jpg"))))),
+                folderName = "Handnotes",
+            )
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings-button").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings-button").performClick()
+
+        assertEquals(1, settingsCount)
     }
 }
 

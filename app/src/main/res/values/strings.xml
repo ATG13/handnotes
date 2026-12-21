@@ -48,4 +48,28 @@
     <string name="capture_error_no_folder">Choose a folder before taking photos.</string>
     <string name="capture_error_unreadable">Couldn\'t read the photo. Try again.</string>
     <string name="capture_error_write_failed">Couldn\'t save the photo to the folder.</string>
+    <string name="action_settings">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_storage">Storage</string>
+    <string name="settings_no_folder">No folder chosen</string>
+    <string name="settings_storage_body">Note photos are saved as plain image files in this folder.</string>
+    <string name="settings_change_folder">Change folder</string>
+    <string name="settings_rescan">Rescan folder</string>
+    <string name="settings_no_notes">No notes indexed yet</string>
+    <plurals name="settings_note_count">
+        <item quantity="one">%1$d note indexed</item>
+        <item quantity="other">%1$d notes indexed</item>
+    </plurals>
+    <string name="settings_error_folder_unavailable">Couldn\'t read the folder. Pick it again or choose another.</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_body">Choose how Handnotes looks. Material You colors follow your wallpaper on Android 12 and newer.</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_searchable_text">Searchable text</string>
+    <string name="settings_searchable_text_body">English text recognition runs on this device with ML Kit. OCR text stays editable on each note.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Handnotes 1.0.0</string>
+    <string name="settings_license">Free software under GPL-3.0-or-later.</string>
+    <string name="settings_privacy">No internet permission. Notes, captions, tags and OCR text never leave this device.</string>
 </resources>
