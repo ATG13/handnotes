@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Handnotes</string>
+    <string name="choose_folder_title">Choose a folder for your notes</string>
+    <string name="choose_folder_body">Pick a folder to store photos of your handwritten notes as plain image files.</string>
+    <string name="choose_folder_button">Choose folder</string>
+    <string name="folder_unavailable_title">Folder unavailable</string>
+    <string name="folder_unavailable_body">The selected folder can no longer be accessed. Choose it again to continue.</string>
+    <string name="try_again">Try again</string>
+    <string name="empty_title">No notes yet</string>
+    <string name="empty_body">Photos in your folder will appear here.</string>
+    <string name="refresh">Refresh</string>
+    <string name="scanning">Scanning</string>
+    <string name="note_photo_description">Note photo</string>
 </resources>
