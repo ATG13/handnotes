@@ -136,9 +136,12 @@ leave Gradle/Kotlin daemons or the emulator running between agent sessions.
 the app version bump against the base commit, installs platform 37.2/build-tools 37.0.0 with the
 runner's preinstalled `sdkmanager` (do **not** use `android-actions/setup-android@v3`; it tries to
 install the retired `tools` package), runs the static gate, unit tests, screenshot verification,
-builds the debug APK, verifies the APK requests no network permission, uploads an artifact, and on
-pushes publishes `handnotes-debug.apk` to a GitHub Release (`latest` pre-release on `main`; tag
-release for `v*`).
+builds the debug APK, verifies the APK uses the stable release signing certificate and requests
+no network permission, uploads an artifact, and on pushes publishes `handnotes-debug.apk` to a
+GitHub Release (`latest` pre-release on `main`; tag release for `v*`). The signing keystore is
+stored only in the `HANDNOTES_DEBUG_KEYSTORE_BASE64` GitHub secret; the expected APK certificate
+SHA-256 is the `HANDNOTES_DEBUG_CERT_SHA256` repository variable. Never commit the keystore or
+rotate the signing certificate without a new ADR and user-facing uninstall note (see ADR 0007).
 
 ## Code map
 

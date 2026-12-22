@@ -51,7 +51,10 @@ network permission.
 ## Install
 
 Download `handnotes-debug.apk` from the [Releases](../../releases) page and install it on your
-Android device (Android 8.0+). Builds are debug-signed.
+Android device (Android 8.0+). Builds are debug-signed. Releases from 1.2.1 onward use the same
+signing certificate, so later versions install over earlier ones. If you have a pre-1.2.1 build,
+uninstall it once before installing 1.2.1; image files stay in your chosen folder, but captions,
+tags and edited OCR text are reset and the folder must be selected again.
 
 ## Build
 

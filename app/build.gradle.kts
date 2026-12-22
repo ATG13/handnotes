@@ -9,7 +9,7 @@ plugins {
 }
 
 // Bump versionCode by 1 and advance this SemVer value on every change; see AGENTS.md / ADR 0006.
-val appVersionName = "1.2.0"
+val appVersionName = "1.2.1"
 
 android {
     namespace = "io.github.atg13.handnotes"
@@ -24,7 +24,7 @@ android {
         applicationId = "io.github.atg13.handnotes"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
+        versionCode = 5
         versionName = appVersionName
         resValue("string", "settings_version", "Handnotes $appVersionName")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
