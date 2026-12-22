@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
+import io.github.atg13.handnotes.storage.FakeImageCropper
 import io.github.atg13.handnotes.storage.FakeUriContentReader
 import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
@@ -66,6 +67,7 @@ class SettingsViewModelTest {
                 ocrEngine,
                 CoroutineScope(Dispatchers.Unconfined),
                 uriReader,
+                FakeImageCropper(),
                 clock,
             )
     }

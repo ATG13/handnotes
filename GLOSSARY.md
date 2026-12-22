@@ -9,6 +9,7 @@ Canonical domain terms. Code identifiers use these names.
 | **Configured folder** | The storage directory the user picked through the system folder picker (SAF tree URI). Note images live here as plain files. |
 | **Capture** | Creating a note by photographing it in the app. |
 | **Import** | Creating a note by copying a picked image from the device into the configured folder. |
+| **Crop** | Choosing a rectangle of a captured or imported image before it is stored as a note. The crop is applied after EXIF rotation; skipping keeps the original image. |
 | **Rescan** | Reconciling the local database with the image files currently in the configured folder. |
 | **OCR** | On-device text extraction from a note image using Google ML Kit Text Recognition v2 (bundled English model). |
 | **OCR state** | One of `Pending`, `Processing`, `Done`, `Failed`. |

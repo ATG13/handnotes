@@ -7,6 +7,7 @@ import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
 import io.github.atg13.handnotes.ocr.OcrResult
+import io.github.atg13.handnotes.storage.FakeImageCropper
 import io.github.atg13.handnotes.storage.FakeUriContentReader
 import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
@@ -63,6 +64,7 @@ class NoteViewerViewModelTest {
                 ocrEngine,
                 CoroutineScope(Dispatchers.Unconfined),
                 FakeUriContentReader(),
+                FakeImageCropper(),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
             )
         viewModel = NoteViewerViewModel(repository)

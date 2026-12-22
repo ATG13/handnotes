@@ -33,7 +33,8 @@ import org.junit.runner.RunWith
 /**
  * Instrumented end-to-end journey on a real emulator with the seeded notes in
  * `/sdcard/Pictures/Handnotes` (see scripts/e2e.sh). Covers folder picker, scan, on-device ML Kit
- * OCR, search, viewer edit, capture, photo-picker import, delete, settings/theme persistence and share.
+ * OCR, search, viewer edit, capture, photo-picker import, crop flow, delete, settings/theme
+ * persistence and share.
  */
 @RunWith(AndroidJUnit4::class)
 class HandnotesE2eTest {
@@ -102,7 +103,7 @@ class HandnotesE2eTest {
         clearSearch()
         awaitNoteCount(3)
 
-        // 5. Capture with CameraX adds a fourth note to the configured folder.
+        // 5. Capture with CameraX, then confirm the crop screen, adds a fourth note.
         rule.onNodeWithTag("capture-fab", useUnmergedTree = true).performClick()
         awaitTag("capture-shutter")
         rule.waitUntil(timeoutMillis = 30_000) {
@@ -111,11 +112,13 @@ class HandnotesE2eTest {
             }
         }
         rule.onNodeWithTag("capture-shutter", useUnmergedTree = true).performClick()
+        awaitTag("crop-screen")
+        rule.onNodeWithTag("crop-confirm", useUnmergedTree = true).performClick()
         awaitTag("gallery-grid")
         awaitNoteCount(4)
         awaitOcrSettled()
 
-        // 6. Import through the system photo picker copies a pick into the folder (fifth note).
+        // 6. Import through the system photo picker: keep the original on the crop screen (fifth note).
         rule.onNodeWithTag("import-button", useUnmergedTree = true).performClick()
         assertTrue(
             "Photo picker did not open",
@@ -128,6 +131,8 @@ class HandnotesE2eTest {
                 .firstOrNull()
         assertNotNull("No photo entry found in the system photo picker", photo)
         requireNotNull(photo).click()
+        awaitTag("crop-screen")
+        rule.onNodeWithTag("crop-keep-original", useUnmergedTree = true).performClick()
         awaitNoteCount(5)
         awaitOcrSettled()
 

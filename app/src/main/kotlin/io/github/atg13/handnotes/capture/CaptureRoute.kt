@@ -28,6 +28,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.atg13.handnotes.crop.CropActions
+import io.github.atg13.handnotes.crop.CropScreen
 
 private fun hasCameraPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -65,44 +67,43 @@ fun CaptureRoute(
             onSaved()
         }
     }
+
+    val pendingPhotoUri = state.pendingPhotoUri
+    if (pendingPhotoUri != null) {
+        CaptureCrop(
+            imageUri = pendingPhotoUri,
+            saving = state.saving,
+            actions =
+                CropActions(
+                    onCancel = viewModel::onCropCancelled,
+                    onKeepOriginal = { viewModel.onCropConfirmed(null) },
+                    onCrop = viewModel::onCropConfirmed,
+                ),
+        )
+        return
+    }
     BackHandler(onBack = onBack)
 
     when {
         granted -> {
-            CaptureScreen(
+            CaptureCamera(
                 state = state,
-                actions =
-                    CaptureActions(
-                        onBack = onBack,
-                        onShutter = { shutterTrigger++ },
-                    ),
-                preview = {
-                    CameraCapturePreview(
-                        captureTrigger = shutterTrigger,
-                        onPhotoCaptured = viewModel::onPhotoCaptured,
-                        onCaptureFailed = viewModel::onCaptureFailed,
-                        onReady = { cameraReady = true },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                },
+                shutterTrigger = shutterTrigger,
                 cameraReady = cameraReady,
+                onBack = onBack,
+                onShutter = { shutterTrigger++ },
+                onPhotoCaptured = { uri ->
+                    cameraReady = false
+                    shutterTrigger = 0
+                    viewModel.onPhotoCaptured(uri)
+                },
+                onCaptureFailed = viewModel::onCaptureFailed,
+                onCameraReady = { cameraReady = true },
             )
         }
 
         denied -> {
-            CameraPermissionDenied(
-                onBack = onBack,
-                onOpenSettings = {
-                    val intent =
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            "package:${context.packageName}".toUri(),
-                        ).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                    context.startActivity(intent)
-                },
-            )
+            CaptureDenied(onBack = onBack)
         }
 
         else -> {
@@ -114,4 +115,63 @@ fun CaptureRoute(
             }
         }
     }
+}
+
+@Composable
+private fun CaptureCrop(
+    imageUri: String,
+    saving: Boolean,
+    actions: CropActions,
+) {
+    BackHandler { if (!saving) actions.onCancel() }
+    CropScreen(
+        imageUri = imageUri,
+        saving = saving,
+        actions = actions,
+    )
+}
+
+@Composable
+private fun CaptureCamera(
+    state: CaptureUiState,
+    shutterTrigger: Int,
+    cameraReady: Boolean,
+    onBack: () -> Unit,
+    onShutter: () -> Unit,
+    onPhotoCaptured: (String) -> Unit,
+    onCaptureFailed: () -> Unit,
+    onCameraReady: () -> Unit,
+) {
+    CaptureScreen(
+        state = state,
+        actions = CaptureActions(onBack = onBack, onShutter = onShutter),
+        preview = {
+            CameraCapturePreview(
+                captureTrigger = shutterTrigger,
+                onPhotoCaptured = onPhotoCaptured,
+                onCaptureFailed = onCaptureFailed,
+                onReady = onCameraReady,
+                modifier = Modifier.fillMaxSize(),
+            )
+        },
+        cameraReady = cameraReady,
+    )
+}
+
+@Composable
+private fun CaptureDenied(onBack: () -> Unit) {
+    val context = LocalContext.current
+    CameraPermissionDenied(
+        onBack = onBack,
+        onOpenSettings = {
+            val intent =
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    "package:${context.packageName}".toUri(),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            context.startActivity(intent)
+        },
+    )
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.atg13.handnotes.library.AddOutcome
+import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.ScanResult
 import io.github.atg13.handnotes.library.searchNotes
@@ -22,6 +23,8 @@ data class GalleryUiState(
     val folderName: String? = null,
     val query: String = "",
     val importError: GalleryImportError? = null,
+    val pendingImportUri: String? = null,
+    val importing: Boolean = false,
 )
 
 sealed interface GalleryContent {
@@ -94,17 +97,36 @@ class GalleryViewModel
         }
 
         fun onImportImagePicked(uri: String) {
+            val current = _state.value
+            if (current.pendingImportUri != null || current.importing) return
+            _state.value = current.copy(pendingImportUri = uri, importError = null)
+        }
+
+        fun onCropConfirmed(crop: CropRect?) {
+            val current = _state.value
+            val uri = current.pendingImportUri ?: return
+            if (current.importing) return
+            _state.value = current.copy(importing = true, importError = null)
             viewModelScope.launch {
-                _state.value = _state.value.copy(importError = null)
                 val error =
-                    when (repository.addImageFromUri(uri)) {
+                    when (repository.addImageFromUri(uri, crop)) {
                         is AddOutcome.Added -> null
                         AddOutcome.NoFolder -> GalleryImportError.NO_FOLDER
                         AddOutcome.UnreadableImage -> GalleryImportError.UNREADABLE
                         AddOutcome.WriteFailed -> GalleryImportError.WRITE_FAILED
                     }
-                _state.value = _state.value.copy(importError = error)
+                _state.value =
+                    _state.value.copy(
+                        importing = false,
+                        pendingImportUri = null,
+                        importError = error,
+                    )
             }
+        }
+
+        fun onImportCancelled() {
+            if (_state.value.importing) return
+            _state.value = _state.value.copy(pendingImportUri = null)
         }
 
         fun onImportErrorShown() {

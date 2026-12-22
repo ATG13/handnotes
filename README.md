@@ -9,7 +9,8 @@ network permission.
 
 - **Gallery** — two-column grid grouped by `Today`, `Yesterday` and dates, newest first.
 - **Capture & import** — take a photo in the in-app camera (CameraX) or import an image through
-  the system photo picker; both are stored as plain images in a folder you choose.
+  the system photo picker. Both open a crop screen first (drag the corner handles or keep the
+  original), then store the result as a plain image in the folder you choose.
 - **Configurable folder** — pick any folder through the system folder picker (for example
   `Pictures/Handnotes` or a Syncthing folder). Existing images in that folder are indexed too.
 - **On-device OCR** — English text recognition with Google ML Kit Text Recognition v2
@@ -78,8 +79,8 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 
 Then run the E2E script. It clears app data, seeds three fixture notes in
 `/sdcard/Pictures/Handnotes` and drives the full journey: SAF folder picker, OCR, search,
-viewer edits, CameraX capture, photo-picker import, delete, settings/theme persistence and
-share.
+viewer edits, CameraX capture, crop screen, photo-picker import, delete, settings/theme
+persistence and share.
 
 ```bash
 ./scripts/e2e.sh

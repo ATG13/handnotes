@@ -20,6 +20,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.atg13.handnotes.R
 import io.github.atg13.handnotes.capture.CaptureRoute
+import io.github.atg13.handnotes.crop.CropActions
+import io.github.atg13.handnotes.crop.CropScreen
 import io.github.atg13.handnotes.gallery.GalleryActions
 import io.github.atg13.handnotes.gallery.GalleryScreen
 import io.github.atg13.handnotes.gallery.GalleryViewModel
@@ -119,6 +121,22 @@ private fun GalleryRoute(
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             uri?.let { viewModel.onImportImagePicked(it.toString()) }
         }
+    val pendingImportUri = state.pendingImportUri
+    if (pendingImportUri != null) {
+        BackHandler { if (!state.importing) viewModel.onImportCancelled() }
+        CropScreen(
+            imageUri = pendingImportUri,
+            saving = state.importing,
+            actions =
+                CropActions(
+                    onCancel = viewModel::onImportCancelled,
+                    onKeepOriginal = { viewModel.onCropConfirmed(null) },
+                    onCrop = viewModel::onCropConfirmed,
+                ),
+            modifier = modifier,
+        )
+        return
+    }
     GalleryScreen(
         state = state,
         actions =

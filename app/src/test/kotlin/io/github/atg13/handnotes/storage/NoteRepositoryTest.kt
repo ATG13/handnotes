@@ -36,6 +36,7 @@ class NoteRepositoryTest {
     private lateinit var dao: NoteDao
     private lateinit var folder: InMemoryNoteFolder
     private lateinit var uriReader: FakeUriContentReader
+    private lateinit var imageCropper: FakeImageCropper
     private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var ocrScope: TestScope
     private lateinit var repository: NoteRepository
@@ -55,9 +56,10 @@ class NoteRepositoryTest {
         dao = db.noteDao()
         folder = InMemoryNoteFolder()
         uriReader = FakeUriContentReader()
+        imageCropper = FakeImageCropper()
         ocrEngine = FakeOcrEngine()
         ocrScope = TestScope(StandardTestDispatcher())
-        repository = NoteRepository(dao, folder, ocrEngine, ocrScope, uriReader, clock)
+        repository = NoteRepository(dao, folder, ocrEngine, ocrScope, uriReader, imageCropper, clock)
     }
 
     @After

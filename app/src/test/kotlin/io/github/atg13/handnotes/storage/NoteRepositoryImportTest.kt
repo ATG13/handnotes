@@ -3,6 +3,7 @@ package io.github.atg13.handnotes.storage
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.atg13.handnotes.library.AddOutcome
+import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
@@ -31,6 +32,7 @@ class NoteRepositoryImportTest {
     private lateinit var dao: NoteDao
     private lateinit var folder: InMemoryNoteFolder
     private lateinit var uriReader: FakeUriContentReader
+    private lateinit var imageCropper: FakeImageCropper
     private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var ocrScope: TestScope
     private lateinit var repository: NoteRepository
@@ -50,9 +52,10 @@ class NoteRepositoryImportTest {
         dao = db.noteDao()
         folder = InMemoryNoteFolder()
         uriReader = FakeUriContentReader()
+        imageCropper = FakeImageCropper()
         ocrEngine = FakeOcrEngine()
         ocrScope = TestScope(StandardTestDispatcher())
-        repository = NoteRepository(dao, folder, ocrEngine, ocrScope, uriReader, clock)
+        repository = NoteRepository(dao, folder, ocrEngine, ocrScope, uriReader, imageCropper, clock)
     }
 
     @After
@@ -81,6 +84,7 @@ class NoteRepositoryImportTest {
                 folder.readImage("handnote_1000000.png")?.toList(),
             )
             assertEquals(listOf("content://picker/img"), uriReader.calls)
+            assertTrue(imageCropper.calls.isEmpty())
             assertEquals(
                 Note(
                     id = "handnote_1000000.png",
@@ -180,6 +184,60 @@ class NoteRepositoryImportTest {
             assertTrue(folder.listImages()?.isEmpty() == true)
             ocrScope.advanceUntilIdle()
             assertTrue(ocrEngine.calls.isEmpty())
+        }
+
+    @Test
+    fun addImageFromUriWithCropStoresCroppedBytesAndDetectsFormat() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            folder.writeCapturedAt = 8888L
+            uriReader.responses["u/crop"] = JPEG_BYTES
+            imageCropper.result = PNG_BYTES
+            val crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
+
+            val outcome = repository.addImageFromUri("u/crop", crop)
+
+            assertEquals(AddOutcome.Added("handnote_1000000.png"), outcome)
+            assertEquals(1, imageCropper.calls.size)
+            assertEquals(
+                JPEG_BYTES.toList(),
+                imageCropper.calls
+                    .single()
+                    .first
+                    .toList(),
+            )
+            assertEquals(crop, imageCropper.calls.single().second)
+            assertEquals(
+                PNG_BYTES.toList(),
+                folder.readImage("handnote_1000000.png")?.toList(),
+            )
+            assertEquals(
+                Note(
+                    id = "handnote_1000000.png",
+                    contentUri = "content://doc/handnote_1000000.png",
+                    capturedAt = 8888L,
+                    caption = "",
+                    tags = emptyList(),
+                    ocrText = "",
+                    ocrState = OcrState.Pending,
+                ),
+                repository.notes.first().single(),
+            )
+        }
+
+    @Test
+    fun addImageFromUriWithCropReturnsUnreadableWhenCropFails() =
+        runTest {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["u/crop"] = PNG_BYTES
+            imageCropper.result = null
+            val crop = CropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f)
+
+            assertEquals(AddOutcome.UnreadableImage, repository.addImageFromUri("u/crop", crop))
+
+            assertEquals(1, imageCropper.calls.size)
+            assertTrue(folder.listImages()?.isEmpty() == true)
+            assertTrue(repository.notes.first().isEmpty())
         }
 }
 

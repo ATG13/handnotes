@@ -106,10 +106,11 @@ Package root: `io.github.atg13.handnotes` under `app/src/main/kotlin`.
 
 | Package | Contents |
 | --- | --- |
-| `library/` | Domain models and pure helpers: `Note`, `OcrState`, `ConfiguredFolder`, `FolderImage`, `ScanResult`, `AddOutcome`, `NoteFolder` (SAF boundary), `UriContentReader` (content-URI boundary), `NoteSearch`, `NoteTags`, `ImageFormat` |
+|`library/`|Domain models and pure helpers: `Note`, `OcrState`, `ConfiguredFolder`, `FolderImage`, `ScanResult`, `AddOutcome`, `NoteFolder` (SAF boundary), `UriContentReader` (content-URI boundary), `ImageCropper` (bitmap crop boundary), `CropRect`, `NoteSearch`, `NoteTags`, `ImageFormat`|
 | `ocr/` | `OcrEngine` boundary, `OcrResult`, `MlKitOcrEngine` (bundled ML Kit English, offline) |
-| `storage/` | Room `NoteEntity`/`NoteDao`/`HandnotesDatabase`, `NoteRepository` (reconcile, background OCR loop with mutex, metadata, delete, `addImageFromUri`), `SafNoteFolder` (SAF + DataStore + EXIF date), `ContentUriReader` |
-| `gallery/` | `GalleryViewModel`/`GalleryScreen` (search, day sections, OCR badges, import/capture entries), `DayGrouper`/`DaySection`, `GalleryActions`, `GalleryImportError` |
+|`storage/`|Room `NoteEntity`/`NoteDao`/`HandnotesDatabase`, `NoteRepository` (reconcile, background OCR loop with mutex, metadata, delete, `addImageFromUri`), `SafNoteFolder` (SAF + DataStore + EXIF date), `ContentUriReader`, `BitmapImageCropper`|
+|`gallery/`|`GalleryViewModel`/`GalleryScreen` (search, day sections, OCR badges, import/capture entries), `DayGrouper`/`DaySection`, `GalleryActions`, `GalleryImportError`|
+|`crop/`|`CropScreen`/`CropOverlay` (image preview, crop handles, accessible edge actions), `CropActions`|
 | `viewer/` | `NoteViewerViewModel`/`NoteViewerScreen` (edit caption/tags/OCR text, delete confirm, retry OCR, share), `ZoomableNoteImage` |
 | `capture/` | `CaptureViewModel`/`CaptureScreen`, `CaptureRoute` (permission + readiness), `CameraCapturePreview` (CameraX), `CameraPermission`, `CaptureActions` |
 | `settings/` | `SettingsViewModel`/`SettingsScreen` (folder/rescan, theme selector, about), `ThemeStore` + `DataStoreThemeStore`, `ThemeMode` |
@@ -117,7 +118,8 @@ Package root: `io.github.atg13.handnotes` under `app/src/main/kotlin`.
 | `di/` | Hilt modules: `AppModule`, `DatabaseModule`, `OcrModule`, `SettingsModule`, `StorageModule` |
 
 Tests: `app/src/test/kotlin/...` mirrors main packages. External-boundary fakes live there:
-`InMemoryNoteFolder`, `FakeUriContentReader`, `FakeOcrEngine`, `InMemoryThemeStore`; databases are
+`InMemoryNoteFolder`, `FakeUriContentReader`, `FakeImageCropper`, `FakeOcrEngine`,
+`InMemoryThemeStore`; databases are
 in-memory Room under Robolectric (`app/src/test/resources/robolectric.properties` uses `sdk=36`).
 `app/src/androidTest/...` holds the emulator E2E test.
 

@@ -69,7 +69,17 @@
     <string name="settings_searchable_text">Searchable text</string>
     <string name="settings_searchable_text_body">English text recognition runs on this device with ML Kit. OCR text stays editable on each note.</string>
     <string name="settings_about">About</string>
-    <string name="settings_version">Handnotes 1.0.0</string>
+    <string name="settings_version">Handnotes 1.1.0</string>
     <string name="settings_license">Free software under GPL-3.0-or-later.</string>
     <string name="settings_privacy">No internet permission. Notes, captions, tags and OCR text never leave this device.</string>
+    <string name="crop_title">Crop photo</string>
+    <string name="crop_image_description">Photo to crop</string>
+    <string name="crop_keep_original">Keep original</string>
+    <string name="action_crop">Crop</string>
+    <string name="crop_overlay_description">Crop area</string>
+    <string name="crop_shrink_left">Crop from left</string>
+    <string name="crop_shrink_right">Crop from right</string>
+    <string name="crop_shrink_top">Crop from top</string>
+    <string name="crop_shrink_bottom">Crop from bottom</string>
+    <string name="crop_reset">Reset crop</string>
 </resources>

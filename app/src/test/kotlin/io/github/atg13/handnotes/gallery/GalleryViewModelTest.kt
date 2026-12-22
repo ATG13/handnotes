@@ -2,10 +2,12 @@ package io.github.atg13.handnotes.gallery
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
 import io.github.atg13.handnotes.ocr.OcrResult
+import io.github.atg13.handnotes.storage.FakeImageCropper
 import io.github.atg13.handnotes.storage.FakeUriContentReader
 import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
@@ -23,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +40,7 @@ class GalleryViewModelTest {
     private lateinit var db: HandnotesDatabase
     private lateinit var folder: InMemoryNoteFolder
     private lateinit var uriReader: FakeUriContentReader
+    private lateinit var imageCropper: FakeImageCropper
     private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var repository: NoteRepository
     private lateinit var viewModel: GalleryViewModel
@@ -57,6 +61,7 @@ class GalleryViewModelTest {
                 .build()
         folder = InMemoryNoteFolder()
         uriReader = FakeUriContentReader()
+        imageCropper = FakeImageCropper()
         ocrEngine = FakeOcrEngine()
         repository =
             NoteRepository(
@@ -65,6 +70,7 @@ class GalleryViewModelTest {
                 ocrEngine,
                 CoroutineScope(Dispatchers.Unconfined),
                 uriReader,
+                imageCropper,
                 clock,
             )
     }
@@ -322,7 +328,7 @@ class GalleryViewModelTest {
         }
 
     @Test
-    fun onImportImagePickedAddsNoteWithoutError() =
+    fun onImportImagePickedStagesPendingImportWithoutAddingNote() =
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
@@ -332,8 +338,32 @@ class GalleryViewModelTest {
             viewModel.onImportImagePicked("content://picker/1")
             advanceUntilIdle()
 
-            assertEquals(null, viewModel.state.value.importError)
-            val content = viewModel.state.value.content as GalleryContent.Notes
+            val state = viewModel.state.value
+            assertEquals("content://picker/1", state.pendingImportUri)
+            assertEquals(false, state.importing)
+            assertEquals(null, state.importError)
+            assertEquals(GalleryContent.Empty, state.content)
+            assertTrue(uriReader.calls.isEmpty())
+        }
+
+    @Test
+    fun onCropConfirmedAddsNoteWithoutError() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagePicked("content://picker/1")
+
+            viewModel.onCropConfirmed(null)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value
+            assertEquals(null, state.importError)
+            assertEquals(null, state.pendingImportUri)
+            assertEquals(false, state.importing)
+            assertTrue(imageCropper.calls.isEmpty())
+            val content = state.content as GalleryContent.Notes
             assertEquals(
                 listOf("handnote_1797854400000.png"),
                 content.sections.flatMap { it.notes }.map { it.id },
@@ -341,43 +371,131 @@ class GalleryViewModelTest {
         }
 
     @Test
-    fun onImportImagePickedMapsNoFolderToImportError() =
+    fun onCropConfirmedWithCropStoresCroppedBytes() =
         runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            val original = JPEG_IMAGE_BYTES
+            val cropped = PNG_IMAGE_BYTES
+            uriReader.responses["content://picker/1"] = original
+            imageCropper.result = cropped
+            val crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
             viewModel = createViewModel()
             advanceUntilIdle()
-
             viewModel.onImportImagePicked("content://picker/1")
+
+            viewModel.onCropConfirmed(crop)
             advanceUntilIdle()
 
-            assertEquals(GalleryImportError.NO_FOLDER, viewModel.state.value.importError)
+            assertEquals(1, imageCropper.calls.size)
+            assertEquals(
+                original.toList(),
+                imageCropper.calls
+                    .single()
+                    .first
+                    .toList(),
+            )
+            assertEquals(crop, imageCropper.calls.single().second)
+            assertEquals(
+                cropped.toList(),
+                folder.readImage("handnote_1797854400000.png")?.toList(),
+            )
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertEquals(null, viewModel.state.value.importError)
         }
 
     @Test
-    fun onImportImagePickedMapsUnreadableToImportError() =
+    fun onCropConfirmedMapsNoFolderToImportError() =
+        runTest(dispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagePicked("content://picker/1")
+
+            viewModel.onCropConfirmed(null)
+            advanceUntilIdle()
+
+            assertEquals(GalleryImportError.NO_FOLDER, viewModel.state.value.importError)
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertEquals(false, viewModel.state.value.importing)
+        }
+
+    @Test
+    fun onCropConfirmedMapsUnreadableToImportError() =
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")
             viewModel = createViewModel()
             advanceUntilIdle()
-
             viewModel.onImportImagePicked("content://picker/missing")
+
+            viewModel.onCropConfirmed(null)
             advanceUntilIdle()
 
             assertEquals(GalleryImportError.UNREADABLE, viewModel.state.value.importError)
+            assertEquals(null, viewModel.state.value.pendingImportUri)
         }
 
     @Test
-    fun onImportImagePickedMapsWriteFailedToImportError() =
+    fun onCropConfirmedMapsWriteFailedToImportError() =
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")
             folder.failWrite = true
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
             viewModel = createViewModel()
             advanceUntilIdle()
-
             viewModel.onImportImagePicked("content://picker/1")
+
+            viewModel.onCropConfirmed(null)
             advanceUntilIdle()
 
             assertEquals(GalleryImportError.WRITE_FAILED, viewModel.state.value.importError)
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+        }
+
+    @Test
+    fun onImportCancelledClearsPendingImportWithoutSaving() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagePicked("content://picker/1")
+
+            viewModel.onImportCancelled()
+
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertEquals(null, viewModel.state.value.importError)
+            assertTrue(uriReader.calls.isEmpty())
+            assertEquals(GalleryContent.Empty, viewModel.state.value.content)
+        }
+
+    @Test
+    fun onCropConfirmedStaysImportingAndIgnoresSecondCallWhileInFlight() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagePicked("content://picker/1")
+            val gate = CompletableDeferred<Unit>()
+            folder.listGate = gate
+
+            viewModel.onCropConfirmed(null)
+
+            assertEquals(true, viewModel.state.value.importing)
+            assertEquals("content://picker/1", viewModel.state.value.pendingImportUri)
+            viewModel.onCropConfirmed(null)
+            assertEquals(listOf("content://picker/1"), uriReader.calls)
+
+            folder.listGate = null
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(false, viewModel.state.value.importing)
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertEquals(null, viewModel.state.value.importError)
+            assertEquals(
+                listOf("handnote_1797854400000.png"),
+                noteIds(viewModel.state.value),
+            )
         }
 
     @Test
@@ -387,6 +505,7 @@ class GalleryViewModelTest {
             viewModel = createViewModel()
             advanceUntilIdle()
             viewModel.onImportImagePicked("content://picker/missing")
+            viewModel.onCropConfirmed(null)
             advanceUntilIdle()
             assertEquals(GalleryImportError.UNREADABLE, viewModel.state.value.importError)
 
@@ -421,3 +540,5 @@ class GalleryViewModelTest {
 
 private val PNG_IMAGE_BYTES =
     byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x42)
+private val JPEG_IMAGE_BYTES =
+    byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())

@@ -3,7 +3,9 @@ package io.github.atg13.handnotes.storage
 import io.github.atg13.handnotes.di.ApplicationScope
 import io.github.atg13.handnotes.library.AddOutcome
 import io.github.atg13.handnotes.library.ConfiguredFolder
+import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
+import io.github.atg13.handnotes.library.ImageCropper
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.NoteFolder
 import io.github.atg13.handnotes.library.OcrState
@@ -32,6 +34,7 @@ class NoteRepository
         private val ocrEngine: OcrEngine,
         @param:ApplicationScope private val scope: CoroutineScope,
         private val uriReader: UriContentReader,
+        private val imageCropper: ImageCropper,
         private val clock: Clock,
     ) {
         private val ocrMutex = Mutex()
@@ -105,9 +108,18 @@ class NoteRepository
             return rescan()
         }
 
-        suspend fun addImageFromUri(uri: String): AddOutcome {
+        suspend fun addImageFromUri(
+            uri: String,
+            crop: CropRect? = null,
+        ): AddOutcome {
             if (noteFolder.folder.first() == null) return AddOutcome.NoFolder
-            val bytes = uriReader.readBytes(uri)
+            val original = uriReader.readBytes(uri)
+            val bytes =
+                when {
+                    original == null -> null
+                    crop == null -> original
+                    else -> imageCropper.crop(original, crop)
+                }
             val extension = bytes?.let(::detectImageExtension)
             if (bytes == null || extension == null) return AddOutcome.UnreadableImage
             val existing = noteFolder.listImages() ?: return AddOutcome.NoFolder
