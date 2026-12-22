@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Close
@@ -57,7 +59,15 @@ fun CropScreen(
     var imageSize by remember(imageUri) { mutableStateOf<IntSize?>(null) }
     var crop by remember(imageUri) { mutableStateOf(CropRect.Full) }
     var rotation by remember(imageUri) { mutableIntStateOf(0) }
-    Column(modifier = modifier.fillMaxSize().background(Color.Black).testTag("crop-screen")) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag("crop-screen"),
+    ) {
         CropHeader(
             saving = saving,
             onCancel = actions.onCancel,

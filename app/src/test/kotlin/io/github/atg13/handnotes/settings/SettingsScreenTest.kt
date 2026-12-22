@@ -220,7 +220,7 @@ class SettingsScreenTest {
             ).performScrollTo()
             .assertIsDisplayed()
         composeTestRule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Handnotes 1.3.0").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Handnotes 1.3.1").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Free software under GPL-3.0-or-later.").performScrollTo().assertIsDisplayed()
         composeTestRule
             .onNodeWithText(
