@@ -18,7 +18,11 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(
         @ApplicationContext context: Context,
-    ): HandnotesDatabase = Room.databaseBuilder(context, HandnotesDatabase::class.java, "handnotes.db").build()
+    ): HandnotesDatabase =
+        Room
+            .databaseBuilder(context, HandnotesDatabase::class.java, "handnotes.db")
+            .addMigrations(HandnotesDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideNoteDao(db: HandnotesDatabase): NoteDao = db.noteDao()

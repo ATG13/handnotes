@@ -8,14 +8,23 @@ network permission.
 ## Features
 
 - **Gallery** — two-column grid grouped by `Today`, `Yesterday` and dates, newest first.
-- **Capture & import** — take a photo in the in-app camera (CameraX) or import an image through
-  the system photo picker. Both open a crop screen first (drag the corner handles or keep the
-  original), then store the result as a plain image in the folder you choose.
+- **Capture & import** — take a photo in the in-app camera (CameraX) or multi-select images through
+  the system photo picker. Each image opens a crop screen first (drag the corner handles or keep
+  the original), then is stored as a plain image in the folder you choose. Batch imports report
+  partial failures while keeping the images that were saved.
 - **Configurable folder** — pick any folder through the system folder picker (for example
   `Pictures/Handnotes` or a Syncthing folder). Existing images in that folder are indexed too.
 - **On-device OCR** — English text recognition with Google ML Kit Text Recognition v2
-  (bundled model, works offline). OCR runs in the background and its text is editable per note.
-- **Search** — case-insensitive, whitespace-token AND search across OCR text, caption and tags.
+  (bundled model, works offline). Each note is read from the original, an auto-contrast grayscale
+  copy and a sharpened copy, using the image scaled to at most 2048 px on the long edge; line
+  results are merged so text found by only one pass is kept. OCR runs in the background and its
+  text is editable per note. Handwriting is harder than print; common misreads remain searchable
+  through fuzzy search, and retrying OCR re-runs the full pipeline. Notes indexed by the previous
+  database version are re-indexed once on upgrade.
+- **Search** — case-insensitive, whitespace-token AND search over OCR text, caption and tags.
+  Matching is tolerant of typos and common OCR mistakes: exact substrings and prefixes still win,
+  while per-word edit distance, lookalike characters (`0/o`, `1/i`, `rn/m`, ...) and phonetic
+  matching find misread handwritten words. Results stay image cards in the gallery.
 - **Viewer** — full-screen pinch-to-zoom image, caption/tags/OCR editing, retry OCR, share and
   delete (with confirmation).
 - **Look & feel** — Material 3 with Material You dynamic color on Android 12+ and a persisted

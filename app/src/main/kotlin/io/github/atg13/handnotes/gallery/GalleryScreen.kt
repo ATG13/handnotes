@@ -150,6 +150,7 @@ private fun ImportErrorBanner(
             GalleryImportError.NO_FOLDER -> stringResource(R.string.import_error_no_folder)
             GalleryImportError.UNREADABLE -> stringResource(R.string.import_error_unreadable)
             GalleryImportError.WRITE_FAILED -> stringResource(R.string.import_error_write_failed)
+            GalleryImportError.SOME_FAILED -> stringResource(R.string.import_error_some_failed)
         }
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,

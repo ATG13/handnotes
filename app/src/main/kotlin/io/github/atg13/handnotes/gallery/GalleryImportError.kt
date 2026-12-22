@@ -4,4 +4,5 @@ enum class GalleryImportError {
     NO_FOLDER,
     UNREADABLE,
     WRITE_FAILED,
+    SOME_FAILED,
 }

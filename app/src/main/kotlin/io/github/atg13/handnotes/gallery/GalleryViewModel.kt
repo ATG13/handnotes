@@ -23,9 +23,12 @@ data class GalleryUiState(
     val folderName: String? = null,
     val query: String = "",
     val importError: GalleryImportError? = null,
-    val pendingImportUri: String? = null,
+    val pendingImportUris: List<String> = emptyList(),
     val importing: Boolean = false,
-)
+) {
+    val pendingImportUri: String?
+        get() = pendingImportUris.firstOrNull()
+}
 
 sealed interface GalleryContent {
     data object Loading : GalleryContent
@@ -55,6 +58,8 @@ class GalleryViewModel
 
         private var lastResult: ScanResult? = null
         private var latestNotes: List<Note> = emptyList()
+        private val importFailures = mutableListOf<AddOutcome>()
+        private var importTotal = 0
 
         init {
             viewModelScope.launch {
@@ -96,41 +101,52 @@ class GalleryViewModel
             }
         }
 
-        fun onImportImagePicked(uri: String) {
+        fun onImportImagesPicked(uris: List<String>) {
+            if (uris.isEmpty()) return
             val current = _state.value
-            if (current.pendingImportUri != null || current.importing) return
-            _state.value = current.copy(pendingImportUri = uri, importError = null)
+            if (current.pendingImportUris.isNotEmpty() || current.importing) return
+            importFailures.clear()
+            importTotal = uris.size
+            _state.value = current.copy(pendingImportUris = uris, importError = null)
         }
 
         fun onCropConfirmed(crop: CropRect?) {
             val current = _state.value
-            val uri = current.pendingImportUri ?: return
+            val uri = current.pendingImportUris.firstOrNull() ?: return
             if (current.importing) return
             _state.value = current.copy(importing = true, importError = null)
             viewModelScope.launch {
-                val error =
-                    when (repository.addImageFromUri(uri, crop)) {
-                        is AddOutcome.Added -> null
-                        AddOutcome.NoFolder -> GalleryImportError.NO_FOLDER
-                        AddOutcome.UnreadableImage -> GalleryImportError.UNREADABLE
-                        AddOutcome.WriteFailed -> GalleryImportError.WRITE_FAILED
-                    }
+                val outcome = repository.addImageFromUri(uri, crop)
+                if (outcome !is AddOutcome.Added) importFailures += outcome
+                val remaining = _state.value.pendingImportUris.drop(1)
                 _state.value =
                     _state.value.copy(
                         importing = false,
-                        pendingImportUri = null,
-                        importError = error,
+                        pendingImportUris = remaining,
+                        importError = if (remaining.isEmpty()) importErrorForBatch() else null,
                     )
             }
         }
 
         fun onImportCancelled() {
             if (_state.value.importing) return
-            _state.value = _state.value.copy(pendingImportUri = null)
+            importFailures.clear()
+            importTotal = 0
+            _state.value = _state.value.copy(pendingImportUris = emptyList())
         }
 
         fun onImportErrorShown() {
             _state.value = _state.value.copy(importError = null)
+        }
+
+        private fun importErrorForBatch(): GalleryImportError? {
+            if (importFailures.isEmpty()) return null
+            if (importFailures.size < importTotal) return GalleryImportError.SOME_FAILED
+            return when {
+                importFailures.any { it == AddOutcome.NoFolder } -> GalleryImportError.NO_FOLDER
+                importFailures.any { it == AddOutcome.WriteFailed } -> GalleryImportError.WRITE_FAILED
+                else -> GalleryImportError.UNREADABLE
+            }
         }
 
         private suspend fun refresh() {

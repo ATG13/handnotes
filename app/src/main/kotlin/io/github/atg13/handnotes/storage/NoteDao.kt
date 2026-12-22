@@ -46,14 +46,20 @@ interface NoteDao {
         state: String,
     )
 
-    @Query("UPDATE notes SET ocrText = :ocrText, ocrState = :state WHERE id = :id")
+    @Query(
+        "UPDATE notes SET ocrText = :ocrText, ocrState = :state, ocrTextEdited = 0 WHERE id = :id",
+    )
     suspend fun updateOcr(
         id: String,
         ocrText: String,
         state: String,
     )
 
-    @Query("UPDATE notes SET caption = :caption, tags = :tags, ocrText = :ocrText WHERE id = :id")
+    @Query(
+        "UPDATE notes SET caption = :caption, tags = :tags, ocrText = :ocrText, " +
+            "ocrTextEdited = CASE WHEN ocrText = :ocrText THEN ocrTextEdited ELSE 1 END " +
+            "WHERE id = :id",
+    )
     suspend fun updateMetadata(
         id: String,
         caption: String,

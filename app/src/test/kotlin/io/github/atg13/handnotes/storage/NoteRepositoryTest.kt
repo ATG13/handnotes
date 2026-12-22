@@ -493,6 +493,40 @@ class NoteRepositoryTest {
                     tags = "school,exam",
                     ocrText = "New ocr",
                     ocrState = "Failed",
+                    ocrTextEdited = true,
+                ),
+                dao.getById("a.jpg"),
+            )
+        }
+
+    @Test
+    fun updateMetadataKeepsEditedFlagWhenOcrTextIsUnchanged() =
+        runTest {
+            dao.upsert(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "Old caption",
+                    tags = "old",
+                    ocrText = "Old ocr",
+                    ocrState = "Done",
+                    ocrTextEdited = true,
+                ),
+            )
+
+            repository.updateMetadata("a.jpg", "New caption", listOf("school"), "Old ocr")
+
+            assertEquals(
+                NoteEntity(
+                    id = "a.jpg",
+                    contentUri = "content://doc/a",
+                    capturedAt = 1000L,
+                    caption = "New caption",
+                    tags = "school",
+                    ocrText = "Old ocr",
+                    ocrState = "Done",
+                    ocrTextEdited = true,
                 ),
                 dao.getById("a.jpg"),
             )
@@ -562,6 +596,7 @@ class NoteRepositoryTest {
                     tags = "school, exam",
                     ocrText = "Old ocr",
                     ocrState = "Failed",
+                    ocrTextEdited = true,
                 ),
             )
             ocrEngine.result = OcrResult.Success("  Fresh text  ")
@@ -570,6 +605,7 @@ class NoteRepositoryTest {
             ocrScope.advanceUntilIdle()
 
             assertEquals(listOf("content://doc/a"), ocrEngine.calls)
+            assertEquals(false, dao.getById("a.jpg")?.ocrTextEdited)
             assertEquals(
                 Note(
                     id = "a.jpg",

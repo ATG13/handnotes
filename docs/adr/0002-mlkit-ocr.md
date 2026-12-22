@@ -24,3 +24,17 @@ support.
   therefore not fully free software; F-Droid cannot distribute it.
 - The bundled model adds a few MB to the APK and needs no Play Services or network.
 - Accuracy on messy cursive is limited; captions and tags remain searchable regardless.
+
+## Revision — multi-pass preprocessing and fuzzy search
+
+- Before recognition the image is decoded off the main thread, EXIF-oriented, downscaled or
+  upscaled (at most 2048 px long edge, at most 2x), and turned into auto-contrast grayscale and
+  sharpened variants. Bitmaps are recycled between passes.
+- ML Kit recognizes the original, contrast and sharpened images; line boxes are normalized and
+  merged so overlapping readings keep the best score while lines found in only one pass survive.
+- Because handwriting recognition still misreads words, search compares words using OCR
+  lookalike normalization, bounded edit distance and Soundex for longer words, in addition to
+  exact substring/prefix matching. Matching stays local and needs no model beyond ML Kit.
+- Database version 2 adds `ocrTextEdited`; saving an OCR edit sets it, and automated OCR results
+  clear it. The v1 to v2 migration schedules one re-OCR of existing notes so the improved pipeline
+  applies to them.

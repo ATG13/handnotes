@@ -12,4 +12,5 @@ data class NoteEntity(
     val tags: String,
     val ocrText: String,
     val ocrState: String,
+    val ocrTextEdited: Boolean = false,
 )

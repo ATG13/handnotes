@@ -328,21 +328,37 @@ class GalleryViewModelTest {
         }
 
     @Test
-    fun onImportImagePickedStagesPendingImportWithoutAddingNote() =
+    fun onImportImagesPickedStagesPendingImportWithoutAddingNote() =
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
             viewModel = createViewModel()
             advanceUntilIdle()
 
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(listOf("content://picker/1"))
             advanceUntilIdle()
 
             val state = viewModel.state.value
+            assertEquals(listOf("content://picker/1"), state.pendingImportUris)
             assertEquals("content://picker/1", state.pendingImportUri)
             assertEquals(false, state.importing)
             assertEquals(null, state.importError)
             assertEquals(GalleryContent.Empty, state.content)
+            assertTrue(uriReader.calls.isEmpty())
+        }
+
+    @Test
+    fun onImportImagesPickedIgnoresEmptySelection() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.onImportImagesPicked(emptyList())
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.state.value.importError)
+            assertEquals(null, viewModel.state.value.pendingImportUri)
             assertTrue(uriReader.calls.isEmpty())
         }
 
@@ -353,7 +369,7 @@ class GalleryViewModelTest {
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(listOf("content://picker/1"))
 
             viewModel.onCropConfirmed(null)
             advanceUntilIdle()
@@ -371,6 +387,76 @@ class GalleryViewModelTest {
         }
 
     @Test
+    fun onCropConfirmedAdvancesToNextSelectedImage() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            uriReader.responses["content://picker/2"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagesPicked(
+                listOf("content://picker/1", "content://picker/2"),
+            )
+
+            assertEquals(
+                listOf("content://picker/1", "content://picker/2"),
+                viewModel.state.value.pendingImportUris,
+            )
+            viewModel.onCropConfirmed(null)
+            advanceUntilIdle()
+
+            assertEquals("content://picker/2", viewModel.state.value.pendingImportUri)
+            assertEquals(listOf("content://picker/1"), uriReader.calls)
+            assertEquals(
+                listOf("handnote_1797854400000.png"),
+                noteIds(viewModel.state.value),
+            )
+
+            viewModel.onCropConfirmed(null)
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertEquals(
+                listOf("content://picker/1", "content://picker/2"),
+                uriReader.calls,
+            )
+            assertEquals(
+                listOf(
+                    "handnote_1797854400000_1.png",
+                    "handnote_1797854400000.png",
+                ),
+                noteIds(viewModel.state.value),
+            )
+        }
+
+    @Test
+    fun onImportImagesPickedKeepsSuccessfulImagesAndReportsPartialFailure() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.onImportImagesPicked(
+                listOf("content://picker/1", "content://picker/missing"),
+            )
+
+            viewModel.onCropConfirmed(null)
+            advanceUntilIdle()
+            assertEquals("content://picker/missing", viewModel.state.value.pendingImportUri)
+            assertEquals(null, viewModel.state.value.importError)
+
+            viewModel.onCropConfirmed(null)
+            advanceUntilIdle()
+
+            assertEquals(GalleryImportError.SOME_FAILED, viewModel.state.value.importError)
+            assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertEquals(
+                listOf("handnote_1797854400000.png"),
+                noteIds(viewModel.state.value),
+            )
+        }
+
+    @Test
     fun onCropConfirmedWithCropStoresCroppedBytes() =
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")
@@ -381,7 +467,7 @@ class GalleryViewModelTest {
             val crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(listOf("content://picker/1"))
 
             viewModel.onCropConfirmed(crop)
             advanceUntilIdle()
@@ -408,7 +494,7 @@ class GalleryViewModelTest {
         runTest(dispatcher) {
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(listOf("content://picker/1"))
 
             viewModel.onCropConfirmed(null)
             advanceUntilIdle()
@@ -424,7 +510,7 @@ class GalleryViewModelTest {
             folder.setFolder("content://tree/notes")
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/missing")
+            viewModel.onImportImagesPicked(listOf("content://picker/missing"))
 
             viewModel.onCropConfirmed(null)
             advanceUntilIdle()
@@ -441,7 +527,7 @@ class GalleryViewModelTest {
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(listOf("content://picker/1"))
 
             viewModel.onCropConfirmed(null)
             advanceUntilIdle()
@@ -455,13 +541,17 @@ class GalleryViewModelTest {
         runTest(dispatcher) {
             folder.setFolder("content://tree/notes")
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
+            uriReader.responses["content://picker/2"] = PNG_IMAGE_BYTES
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(
+                listOf("content://picker/1", "content://picker/2"),
+            )
 
             viewModel.onImportCancelled()
 
             assertEquals(null, viewModel.state.value.pendingImportUri)
+            assertTrue(viewModel.state.value.pendingImportUris.isEmpty())
             assertEquals(null, viewModel.state.value.importError)
             assertTrue(uriReader.calls.isEmpty())
             assertEquals(GalleryContent.Empty, viewModel.state.value.content)
@@ -474,7 +564,7 @@ class GalleryViewModelTest {
             uriReader.responses["content://picker/1"] = PNG_IMAGE_BYTES
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/1")
+            viewModel.onImportImagesPicked(listOf("content://picker/1"))
             val gate = CompletableDeferred<Unit>()
             folder.listGate = gate
 
@@ -504,7 +594,7 @@ class GalleryViewModelTest {
             folder.setFolder("content://tree/notes")
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.onImportImagePicked("content://picker/missing")
+            viewModel.onImportImagesPicked(listOf("content://picker/missing"))
             viewModel.onCropConfirmed(null)
             advanceUntilIdle()
             assertEquals(GalleryImportError.UNREADABLE, viewModel.state.value.importError)

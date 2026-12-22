@@ -118,7 +118,8 @@ class HandnotesE2eTest {
         awaitNoteCount(4)
         awaitOcrSettled()
 
-        // 6. Import through the system photo picker: keep the original on the crop screen (fifth note).
+        // 6. Import through the system photo picker: confirm the pick and keep the original
+        // on the crop screen (fifth note).
         rule.onNodeWithTag("import-button", useUnmergedTree = true).performClick()
         assertTrue(
             "Photo picker did not open",
@@ -131,6 +132,10 @@ class HandnotesE2eTest {
                 .firstOrNull()
         assertNotNull("No photo entry found in the system photo picker", photo)
         requireNotNull(photo).click()
+        val confirm =
+            device.wait(Until.findObject(By.text("Add")), 5_000)
+                ?: device.wait(Until.findObject(By.text("Done")), 2_000)
+        confirm?.click()
         awaitTag("crop-screen")
         rule.onNodeWithTag("crop-keep-original", useUnmergedTree = true).performClick()
         awaitNoteCount(5)

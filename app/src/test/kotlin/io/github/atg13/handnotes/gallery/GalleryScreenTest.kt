@@ -508,6 +508,10 @@ class GalleryScreenTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Couldn't save the image to the folder.").assertIsDisplayed()
 
+        state.value = state.value.copy(importError = GalleryImportError.SOME_FAILED)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Some images couldn't be imported.").assertIsDisplayed()
+
         composeTestRule.onNodeWithTag("import-error-dismiss").performClick()
         assertEquals(1, dismissCount)
 

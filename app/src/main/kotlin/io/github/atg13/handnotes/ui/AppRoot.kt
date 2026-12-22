@@ -118,8 +118,8 @@ private fun GalleryRoute(
             uri?.let { viewModel.onFolderChosen(it.toString()) }
         }
     val imagePicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            uri?.let { viewModel.onImportImagePicked(it.toString()) }
+        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+            viewModel.onImportImagesPicked(uris.map { it.toString() })
         }
     val pendingImportUri = state.pendingImportUri
     if (pendingImportUri != null) {

@@ -43,6 +43,7 @@
     <string name="import_error_no_folder">Choose a folder first.</string>
     <string name="import_error_unreadable">Couldn\'t read that image.</string>
     <string name="import_error_write_failed">Couldn\'t save the image to the folder.</string>
+    <string name="import_error_some_failed">Some images couldn\'t be imported.</string>
     <string name="capture_permission_message">Camera permission is needed to photograph notes.</string>
     <string name="capture_open_settings">Open settings</string>
     <string name="capture_error_no_folder">Choose a folder before taking photos.</string>
