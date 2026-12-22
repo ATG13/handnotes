@@ -69,7 +69,6 @@
     <string name="settings_searchable_text">Searchable text</string>
     <string name="settings_searchable_text_body">English text recognition runs on this device with ML Kit. OCR text stays editable on each note.</string>
     <string name="settings_about">About</string>
-    <string name="settings_version">Handnotes 1.1.0</string>
     <string name="settings_license">Free software under GPL-3.0-or-later.</string>
     <string name="settings_privacy">No internet permission. Notes, captions, tags and OCR text never leave this device.</string>
     <string name="crop_title">Crop photo</string>

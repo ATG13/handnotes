@@ -86,6 +86,13 @@ persistence and share.
 ./scripts/e2e.sh
 ```
 
+## Versioning
+
+Handnotes uses SemVer (`MAJOR.MINOR.PATCH`) and a monotonically increasing integer `versionCode`.
+Every merged change bumps `versionCode` by 1 and advances `appVersionName` in
+`app/build.gradle.kts`; Settings → About renders the generated `settings_version` resource from
+that value. CI enforces the bump with `scripts/check-version-bump.sh`.
+
 ## Tech
 
 - Kotlin, Jetpack Compose (Material 3), Gradle KTS, Hilt, Coroutines/Flow, KSP.
@@ -102,6 +109,10 @@ decisions.
 Read [AGENTS.md](AGENTS.md) for the repo map, commands, invariants and engineering rules.
 Compatibility entry points exist for Claude Code (`CLAUDE.md`) and GitHub Copilot
 (`.github/copilot-instructions.md`); both defer to `AGENTS.md`.
+
+Develop every change in its own git worktree and branch; T3 Code defaults new handnotes threads
+to worktrees. Run the full verification stack in that worktree, then fast-forward merge into
+`main` and remove the branch and worktree. Keep the primary checkout clean on `main`.
 
 ## License and OCR note
 

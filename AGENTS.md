@@ -48,6 +48,44 @@ proprietary, so the built APK is not 100% FOSS and cannot ship on F-Droid (see A
 - **Memory caps**: `gradle.properties` limits Gradle to 2 GB, Kotlin daemon to 1.5 GB, workers to 4
   and Gradle daemon idle timeout to 5 min. Do not remove these caps implicitly.
 
+## Versioning (mandatory)
+
+- The app version is single-sourced in `app/build.gradle.kts`: top-level `appVersionName` drives
+  `versionName` and the generated `settings_version` resource shown in Settings → About;
+  `versionCode` sits beside it. Never hardcode the version in `strings.xml`.
+- Use SemVer `MAJOR.MINOR.PATCH` plus a monotonically increasing integer `versionCode`:
+  - `MAJOR`: breaking storage/note-id/compatibility changes or a release milestone; reset
+    `MINOR` and `PATCH` to 0.
+  - `MINOR`: user-visible feature or behavior; reset `PATCH` to 0.
+  - `PATCH`: fixes, refactors, tooling, CI, docs, dependency updates and other internal changes.
+- Every change bumps `versionCode` by exactly 1 and advances `appVersionName` per these rules in
+  the same branch. Never reuse or reset `versionCode`.
+- Run `bash scripts/check-version-bump.sh main` locally (compares the working tree against `main`);
+  CI runs the same check against the base commit on pull requests and pushes to `main` and fails
+  if `versionCode` did not increase or `versionName` did not advance.
+
+## Git worktree workflow (mandatory)
+
+- Never edit or commit on `main` in the primary checkout. Every change gets its own branch and git
+  worktree created from `main`; T3 Code's handnotes project defaults new threads to worktrees
+  (`defaultThreadEnvMode = worktree`).
+- Create the worktree outside the primary checkout, for example:
+  ```bash
+  git worktree add "$HOME/.t3/worktrees/handnotes/<slug>" -b <type>/<slug> main
+  cd "$HOME/.t3/worktrees/handnotes/<slug>"
+  ```
+  Use branch names like `feat/<slug>`, `fix/<slug>`, `chore/<slug>` or `docs/<slug>`.
+- Work, bump the app version, and run the full verification stack inside that worktree. Only after
+  every required gate passes: commit on the branch, fast-forward merge into `main`, remove the
+  worktree, delete the branch, and leave the primary checkout clean on `main`:
+  ```bash
+  git -C /path/to/handnotes merge --ff-only <branch>
+  git worktree remove "$HOME/.t3/worktrees/handnotes/<slug>"
+  git -C /path/to/handnotes branch -d <branch>
+  ```
+- Never merge or remove a branch/worktree before verification passes, and never leave uncommitted
+  changes, extra branches or extra worktrees behind.
+
 ## Environment and commands
 
 Requirements: JDK 21 (Temurin), Android SDK platform `android-37.2` + build-tools `37.0.0`,
@@ -58,6 +96,7 @@ default JDK is not 21.
 export JAVA_HOME=/path/to/jdk-21
 export ANDROID_HOME=/path/to/Android/Sdk
 
+bash scripts/check-version-bump.sh main                      # version policy gate
 ./gradlew ktlintCheck detekt lint                          # static gate (lint warningsAsErrors + abortOnError, detekt maxIssues 0)
 ./gradlew :app:testDebugUnitTest                           # JUnit + Robolectric + Compose UI tests
 ./gradlew :app:verifyRoborazziDebug                        # screenshot golden verification
@@ -93,12 +132,13 @@ $ANDROID_HOME/emulator/emulator -avd handnotes_api36 -no-window -no-audio \
 `org.jetbrains.kotlin.daemon.KotlinCompileDaemon` processes and stop the emulator when done. Do not
 leave Gradle/Kotlin daemons or the emulator running between agent sessions.
 
-**CI** (`.github/workflows/android.yml`): on pushes to `main` and tags `v*` (and PRs) it installs
-platform 37.2/build-tools 37.0.0 with the runner's preinstalled `sdkmanager` (do **not** use
-`android-actions/setup-android@v3`; it tries to install the retired `tools` package), runs the
-static gate, unit tests, screenshot verification, builds the debug APK, verifies the APK requests
-no network permission, uploads an artifact, and on pushes publishes `handnotes-debug.apk` to a
-GitHub Release (`latest` pre-release on `main`; tag release for `v*`).
+**CI** (`.github/workflows/android.yml`): on pushes to `main` and tags `v*` (and PRs) it verifies
+the app version bump against the base commit, installs platform 37.2/build-tools 37.0.0 with the
+runner's preinstalled `sdkmanager` (do **not** use `android-actions/setup-android@v3`; it tries to
+install the retired `tools` package), runs the static gate, unit tests, screenshot verification,
+builds the debug APK, verifies the APK requests no network permission, uploads an artifact, and on
+pushes publishes `handnotes-debug.apk` to a GitHub Release (`latest` pre-release on `main`; tag
+release for `v*`).
 
 ## Code map
 
@@ -126,7 +166,9 @@ in-memory Room under Robolectric (`app/src/test/resources/robolectric.properties
 Docs: [README.md](README.md), [GLOSSARY.md](GLOSSARY.md) (use its terms in identifiers),
 [docs/adr/0001](docs/adr/0001-local-only-storage.md) (storage/privacy),
 [0002](docs/adr/0002-mlkit-ocr.md) (ML Kit trade-off), [0003](docs/adr/0003-compose-state-navigation.md)
-(state navigation), [0004](docs/adr/0004-test-seams.md) (seams/testing).
+(state navigation), [0004](docs/adr/0004-test-seams.md) (seams/testing),
+[0005](docs/adr/0005-crop-before-save.md) (crop before saving),
+[0006](docs/adr/0006-versioning-and-worktree-workflow.md) (versioning and worktree workflow).
 
 ## Engineering rules
 
@@ -154,9 +196,11 @@ Docs: [README.md](README.md), [GLOSSARY.md](GLOSSARY.md) (use its terms in ident
   `app/build.gradle.kts`, `detekt.yml`, `.editorconfig`, `gradle.properties`, or the CI workflow
   without a clear reason and explicit user approval when required. If a gate fails three times on
   the same issue, stop and report the root cause and attempts.
-- **Verification before handoff**: run gates in order — static (`ktlintCheck detekt lint`), unit
-  tests, Roborazzi verify, `assembleDebug`, `compileDebugAndroidTestKotlin`; run E2E on the
-  emulator for completed slices/UI changes; ensure `git status --short` is clean after committing.
+- **Verification before handoff**: run gates in order in the change's worktree — version bump
+  check (`scripts/check-version-bump.sh`), static (`ktlintCheck detekt lint`), unit tests,
+  Roborazzi verify, `assembleDebug`, `compileDebugAndroidTestKotlin`; run E2E on the emulator for
+  completed slices/UI changes; then merge into `main` and remove the branch/worktree (see the
+  worktree workflow above). Ensure `git status --short` is clean on `main`.
 - **Docs**: update `GLOSSARY.md` when domain terms change; add short ADRs in `docs/adr/` for
   non-trivial architecture decisions; update README for user-visible behavior/commands.
 
