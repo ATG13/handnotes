@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.ImageCropper
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.detectImageExtension
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,26 +24,32 @@ private const val NORMAL_SCALE = 1f
 private const val ROTATE_90_DEGREES = 90f
 private const val ROTATE_180_DEGREES = 180f
 private const val ROTATE_270_DEGREES = -90f
+private const val ROTATION_90 = 90
+private const val ROTATION_180 = 180
+private const val ROTATION_270 = 270
 
 @Singleton
 class BitmapImageCropper
     @Inject
     constructor() : ImageCropper {
-        override suspend fun crop(
+        override suspend fun transform(
             bytes: ByteArray,
-            crop: CropRect,
+            transform: ImageTransform,
         ): ByteArray? =
             withContext(Dispatchers.Default) {
-                if (!crop.isValid()) return@withContext null
+                if (!transform.isValid()) return@withContext null
                 val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
                 val oriented = applyOrientation(decoded, readOrientation(bytes))
                 if (oriented !== decoded) decoded.recycle()
-                val left = (crop.left * oriented.width).roundToInt().coerceIn(0, oriented.width - 1)
-                val top = (crop.top * oriented.height).roundToInt().coerceIn(0, oriented.height - 1)
-                val right = (crop.right * oriented.width).roundToInt().coerceIn(left + 1, oriented.width)
-                val bottom = (crop.bottom * oriented.height).roundToInt().coerceIn(top + 1, oriented.height)
-                val cropped = Bitmap.createBitmap(oriented, left, top, right - left, bottom - top)
-                if (cropped !== oriented) oriented.recycle()
+                val rotated = applyRotation(oriented, transform.normalizedRotationDegrees())
+                if (rotated !== oriented) oriented.recycle()
+                val crop = transform.crop
+                val left = (crop.left * rotated.width).roundToInt().coerceIn(0, rotated.width - 1)
+                val top = (crop.top * rotated.height).roundToInt().coerceIn(0, rotated.height - 1)
+                val right = (crop.right * rotated.width).roundToInt().coerceIn(left + 1, rotated.width)
+                val bottom = (crop.bottom * rotated.height).roundToInt().coerceIn(top + 1, rotated.height)
+                val cropped = Bitmap.createBitmap(rotated, left, top, right - left, bottom - top)
+                if (cropped !== rotated) rotated.recycle()
                 val format =
                     if (detectImageExtension(bytes) == "png") {
                         Bitmap.CompressFormat.PNG
@@ -103,6 +110,25 @@ class BitmapImageCropper
                     return bitmap
                 }
             }
+            return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        }
+
+        private fun applyRotation(
+            bitmap: Bitmap,
+            degrees: Int,
+        ): Bitmap =
+            when (degrees) {
+                ROTATION_90 -> rotate(bitmap, ROTATE_90_DEGREES)
+                ROTATION_180 -> rotate(bitmap, ROTATE_180_DEGREES)
+                ROTATION_270 -> rotate(bitmap, ROTATE_270_DEGREES)
+                else -> bitmap
+            }
+
+        private fun rotate(
+            bitmap: Bitmap,
+            degrees: Float,
+        ): Bitmap {
+            val matrix = Matrix().apply { setRotate(degrees) }
             return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         }
 

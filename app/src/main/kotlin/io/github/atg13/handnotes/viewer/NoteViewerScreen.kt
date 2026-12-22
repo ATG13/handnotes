@@ -1,5 +1,6 @@
 package io.github.atg13.handnotes.viewer
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,10 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CropRotate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
@@ -30,14 +34,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.atg13.handnotes.R
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
+import java.time.Clock
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,10 +55,11 @@ fun NoteViewerScreen(
     state: NoteViewerUiState,
     actions: NoteViewerActions,
     modifier: Modifier = Modifier,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { ViewerTopBar(state = state, actions = actions) },
+        topBar = { ViewerTopBar(state = state, actions = actions, clock = clock) },
     ) { padding ->
         ViewerBody(
             state = state,
@@ -64,9 +75,36 @@ fun NoteViewerScreen(
 private fun ViewerTopBar(
     state: NoteViewerUiState,
     actions: NoteViewerActions,
+    clock: Clock,
 ) {
     TopAppBar(
-        title = { Text(stringResource(R.string.viewer_title)) },
+        title = {
+            val loaded = state.content as? ViewerContent.Loaded
+            if (loaded != null) {
+                val dateInfo =
+                    remember(loaded.note.capturedAt, clock) {
+                        viewerDateInfo(loaded.note.capturedAt, clock)
+                    }
+                Column {
+                    Text(
+                        text = dateInfo.date,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text =
+                            pluralStringResource(
+                                R.plurals.viewer_days_ago,
+                                dateInfo.daysAgo,
+                                dateInfo.daysAgo,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
+        },
         navigationIcon = {
             IconButton(onClick = actions.onBack) {
                 Icon(
@@ -82,6 +120,12 @@ private fun ViewerTopBar(
                     Icon(
                         imageVector = Icons.Default.Share,
                         contentDescription = stringResource(R.string.action_share),
+                    )
+                }
+                IconButton(onClick = actions.onEditImage) {
+                    Icon(
+                        imageVector = Icons.Default.CropRotate,
+                        contentDescription = stringResource(R.string.action_crop_rotate),
                     )
                 }
                 IconButton(onClick = actions.onEdit) {
@@ -122,9 +166,9 @@ private fun ViewerBody(
 
             is ViewerContent.Loaded -> {
                 LoadedViewer(
-                    note = content.note,
-                    deleteFailed = state.deleteFailed,
-                    onRetryOcr = actions.onRetryOcr,
+                    state = state,
+                    content = content,
+                    actions = actions,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -132,16 +176,40 @@ private fun ViewerBody(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LoadedViewer(
-    note: Note,
-    deleteFailed: Boolean,
-    onRetryOcr: () -> Unit,
+    state: NoteViewerUiState,
+    content: ViewerContent.Loaded,
+    actions: NoteViewerActions,
     modifier: Modifier = Modifier,
 ) {
+    val pages = state.pages.ifEmpty { listOf(content.note) }
+    val pagerState =
+        rememberPagerState(
+            initialPage = state.currentPage.coerceIn(0, pages.lastIndex),
+            pageCount = { pages.size },
+        )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { actions.onPageSelected(it) }
+    }
+    LaunchedEffect(state.currentPage, pages.size) {
+        if (state.currentPage in pages.indices && pagerState.currentPage != state.currentPage) {
+            pagerState.scrollToPage(state.currentPage)
+        }
+    }
     Column(modifier = modifier) {
-        if (deleteFailed) {
-            DeleteErrorBanner()
+        if (state.deleteFailed) {
+            ViewerErrorBanner(
+                text = stringResource(R.string.viewer_delete_failed),
+                tag = "viewer-delete-error",
+            )
+        }
+        if (state.imageEditFailed) {
+            ViewerErrorBanner(
+                text = stringResource(R.string.viewer_image_edit_failed),
+                tag = "viewer-image-edit-error",
+            )
         }
         Box(
             modifier =
@@ -149,25 +217,34 @@ private fun LoadedViewer(
                     .fillMaxWidth()
                     .weight(1f),
         ) {
-            ZoomableNoteImage(
-                contentUri = note.contentUri,
-                contentDescription = stringResource(R.string.note_image_description),
-                modifier = Modifier.fillMaxSize(),
-            )
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().testTag("note-pager"),
+            ) { page ->
+                val note = pages.getOrNull(page) ?: return@HorizontalPager
+                ZoomableNoteImage(
+                    contentUri = note.contentUri,
+                    contentDescription = stringResource(R.string.note_image_description),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
-        OcrStatus(ocrState = note.ocrState, onRetryOcr = onRetryOcr)
+        OcrStatus(ocrState = content.note.ocrState, onRetryOcr = actions.onRetryOcr)
     }
 }
 
 @Composable
-private fun DeleteErrorBanner() {
+private fun ViewerErrorBanner(
+    text: String,
+    tag: String,
+) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        modifier = Modifier.fillMaxWidth().testTag("viewer-delete-error"),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
     ) {
         Text(
-            text = stringResource(R.string.viewer_delete_failed),
+            text = text,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -219,6 +296,7 @@ private fun ViewerPanels(
     when (panel) {
         ViewerPanel.DeleteConfirm -> DeleteConfirmDialog(actions = actions)
         is ViewerPanel.EditDraft -> EditDetailsSheet(draft = panel, actions = actions)
+        is ViewerPanel.EditImage -> Unit
         null -> Unit
     }
 }

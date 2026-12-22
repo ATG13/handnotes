@@ -1,8 +1,8 @@
 package io.github.atg13.handnotes.library
 
 interface ImageCropper {
-    suspend fun crop(
+    suspend fun transform(
         bytes: ByteArray,
-        crop: CropRect,
+        transform: ImageTransform,
     ): ByteArray?
 }

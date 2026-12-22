@@ -3,6 +3,7 @@ package io.github.atg13.handnotes.viewer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.parseTags
 import io.github.atg13.handnotes.storage.NoteRepository
@@ -15,8 +16,11 @@ import javax.inject.Inject
 
 data class NoteViewerUiState(
     val content: ViewerContent = ViewerContent.Loading,
+    val pages: List<Note> = emptyList(),
+    val currentPage: Int = 0,
     val panel: ViewerPanel? = null,
     val deleteFailed: Boolean = false,
+    val imageEditFailed: Boolean = false,
 )
 
 sealed interface ViewerContent {
@@ -36,6 +40,10 @@ sealed interface ViewerPanel {
         val caption: String,
         val tagsInput: String,
         val ocrText: String,
+        val saving: Boolean = false,
+    ) : ViewerPanel
+
+    data class EditImage(
         val saving: Boolean = false,
     ) : ViewerPanel
 }
@@ -61,15 +69,49 @@ class NoteViewerViewModel
             _state.value = NoteViewerUiState()
             observeJob =
                 viewModelScope.launch {
-                    repository.observeNote(noteId).collect { note ->
+                    repository.notes.collect { notes ->
+                        val noteIdToShow = openedId ?: return@collect
+                        val index = notes.indexOfFirst { it.id == noteIdToShow }
                         _state.value =
-                            if (note == null) {
-                                NoteViewerUiState(content = ViewerContent.Missing)
+                            if (index < 0) {
+                                _state.value.copy(
+                                    content = ViewerContent.Missing,
+                                    pages = emptyList(),
+                                    currentPage = 0,
+                                )
                             } else {
-                                _state.value.copy(content = ViewerContent.Loaded(note))
+                                _state.value.copy(
+                                    content = ViewerContent.Loaded(notes[index]),
+                                    pages = notes,
+                                    currentPage = index,
+                                )
                             }
                     }
                 }
+        }
+
+        fun close() {
+            observeJob?.cancel()
+            observeJob = null
+            openedId = null
+            deleting = false
+            _state.value = NoteViewerUiState()
+        }
+
+        fun onPageSelected(index: Int) {
+            val current = _state.value
+            val note = current.pages.getOrNull(index) ?: return
+            val loaded = current.content as? ViewerContent.Loaded
+            if (loaded?.note?.id == note.id && current.currentPage == index) return
+            openedId = note.id
+            _state.value =
+                current.copy(
+                    content = ViewerContent.Loaded(note),
+                    currentPage = index,
+                    panel = null,
+                    deleteFailed = false,
+                    imageEditFailed = false,
+                )
         }
 
         fun onEditRequested() {
@@ -84,6 +126,47 @@ class NoteViewerViewModel
                             ocrText = note.ocrText,
                         ),
                 )
+        }
+
+        fun onEditImageRequested() {
+            if (_state.value.content !is ViewerContent.Loaded) return
+            _state.value =
+                _state.value.copy(
+                    panel = ViewerPanel.EditImage(),
+                    imageEditFailed = false,
+                )
+        }
+
+        fun onImageEditDismiss() {
+            val panel = _state.value.panel as? ViewerPanel.EditImage ?: return
+            if (panel.saving) return
+            _state.value = _state.value.copy(panel = null)
+        }
+
+        fun onImageEditConfirmed(transform: ImageTransform) {
+            val current = _state.value
+            val loaded = current.content as? ViewerContent.Loaded ?: return
+            val panel = current.panel as? ViewerPanel.EditImage ?: return
+            if (panel.saving || !transform.isValid()) return
+            val noteId = loaded.note.id
+            if (transform.isNoOp()) {
+                _state.value = current.copy(panel = null)
+                return
+            }
+            _state.value =
+                current.copy(
+                    panel = panel.copy(saving = true),
+                    imageEditFailed = false,
+                )
+            viewModelScope.launch {
+                val edited = repository.editImage(noteId, transform)
+                if (openedId != noteId) return@launch
+                _state.value =
+                    _state.value.copy(
+                        panel = null,
+                        imageEditFailed = !edited,
+                    )
+            }
         }
 
         fun onCaptionChange(value: String) {

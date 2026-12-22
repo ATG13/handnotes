@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.atg13.handnotes.library.AddOutcome
-import io.github.atg13.handnotes.library.CropRect
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.ScanResult
 import io.github.atg13.handnotes.library.searchNotes
@@ -110,13 +110,13 @@ class GalleryViewModel
             _state.value = current.copy(pendingImportUris = uris, importError = null)
         }
 
-        fun onCropConfirmed(crop: CropRect?) {
+        fun onCropConfirmed(transform: ImageTransform?) {
             val current = _state.value
             val uri = current.pendingImportUris.firstOrNull() ?: return
             if (current.importing) return
             _state.value = current.copy(importing = true, importError = null)
             viewModelScope.launch {
-                val outcome = repository.addImageFromUri(uri, crop)
+                val outcome = repository.addImageFromUri(uri, transform)
                 if (outcome !is AddOutcome.Added) importFailures += outcome
                 val remaining = _state.value.pendingImportUris.drop(1)
                 _state.value =

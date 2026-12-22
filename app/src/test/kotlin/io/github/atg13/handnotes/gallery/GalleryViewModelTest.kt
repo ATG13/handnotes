@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
 import io.github.atg13.handnotes.ocr.OcrResult
@@ -464,12 +465,16 @@ class GalleryViewModelTest {
             val cropped = PNG_IMAGE_BYTES
             uriReader.responses["content://picker/1"] = original
             imageCropper.result = cropped
-            val crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
+            val transform =
+                ImageTransform(
+                    crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f),
+                    rotationDegrees = 270,
+                )
             viewModel = createViewModel()
             advanceUntilIdle()
             viewModel.onImportImagesPicked(listOf("content://picker/1"))
 
-            viewModel.onCropConfirmed(crop)
+            viewModel.onCropConfirmed(transform)
             advanceUntilIdle()
 
             assertEquals(1, imageCropper.calls.size)
@@ -480,7 +485,7 @@ class GalleryViewModelTest {
                     .first
                     .toList(),
             )
-            assertEquals(crop, imageCropper.calls.single().second)
+            assertEquals(transform, imageCropper.calls.single().second)
             assertEquals(
                 cropped.toList(),
                 folder.readImage("handnote_1797854400000.png")?.toList(),

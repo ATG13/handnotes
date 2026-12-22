@@ -1,17 +1,17 @@
 package io.github.atg13.handnotes.storage
 
-import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.ImageCropper
+import io.github.atg13.handnotes.library.ImageTransform
 
 class FakeImageCropper : ImageCropper {
-    val calls = mutableListOf<Pair<ByteArray, CropRect>>()
+    val calls = mutableListOf<Pair<ByteArray, ImageTransform>>()
     var result: ByteArray? = null
 
-    override suspend fun crop(
+    override suspend fun transform(
         bytes: ByteArray,
-        crop: CropRect,
+        transform: ImageTransform,
     ): ByteArray? {
-        calls += bytes to crop
+        calls += bytes to transform
         return result
     }
 }

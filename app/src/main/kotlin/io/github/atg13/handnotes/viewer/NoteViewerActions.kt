@@ -7,6 +7,7 @@ data class NoteViewerActions(
     val onShare: (Note) -> Unit,
     val onRetryOcr: () -> Unit,
     val onEdit: () -> Unit,
+    val onEditImage: () -> Unit,
     val onCaptionChange: (String) -> Unit,
     val onTagsChange: (String) -> Unit,
     val onOcrTextChange: (String) -> Unit,
@@ -14,4 +15,5 @@ data class NoteViewerActions(
     val onDismissPanel: () -> Unit,
     val onDelete: () -> Unit,
     val onConfirmDelete: () -> Unit,
+    val onPageSelected: (Int) -> Unit,
 )

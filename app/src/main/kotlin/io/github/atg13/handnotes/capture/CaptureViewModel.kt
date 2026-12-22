@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.atg13.handnotes.library.AddOutcome
-import io.github.atg13.handnotes.library.CropRect
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.storage.NoteRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,13 +42,13 @@ class CaptureViewModel
             _state.value = current.copy(pendingPhotoUri = imageUri, error = null)
         }
 
-        fun onCropConfirmed(crop: CropRect?) {
+        fun onCropConfirmed(transform: ImageTransform?) {
             val current = _state.value
             val uri = current.pendingPhotoUri ?: return
             if (current.saving || current.savedNoteId != null) return
             _state.value = current.copy(saving = true, error = null)
             viewModelScope.launch {
-                when (val outcome = repository.addImageFromUri(uri, crop)) {
+                when (val outcome = repository.addImageFromUri(uri, transform)) {
                     is AddOutcome.Added -> {
                         _state.value =
                             _state.value.copy(

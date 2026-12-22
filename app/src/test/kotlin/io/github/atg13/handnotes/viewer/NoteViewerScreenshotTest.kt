@@ -12,6 +12,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -20,12 +23,15 @@ class NoteViewerScreenshotTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    private val fixedClock: Clock = Clock.fixed(Instant.parse("2026-12-22T12:00:00Z"), ZoneOffset.UTC)
+
     private fun actions() =
         NoteViewerActions(
             onBack = {},
             onShare = {},
             onRetryOcr = {},
             onEdit = {},
+            onEditImage = {},
             onCaptionChange = {},
             onTagsChange = {},
             onOcrTextChange = {},
@@ -33,6 +39,7 @@ class NoteViewerScreenshotTest {
             onDismissPanel = {},
             onDelete = {},
             onConfirmDelete = {},
+            onPageSelected = {},
         )
 
     private fun note(ocrState: OcrState) =
@@ -53,7 +60,7 @@ class NoteViewerScreenshotTest {
     ) {
         composeTestRule.setContent {
             HandnotesTheme(darkTheme = darkTheme, dynamicColor = false) {
-                NoteViewerScreen(state = state, actions = actions())
+                NoteViewerScreen(state = state, actions = actions(), clock = fixedClock)
             }
         }
         composeTestRule.onRoot().captureRoboImage("src/test/screenshots/$name.png")

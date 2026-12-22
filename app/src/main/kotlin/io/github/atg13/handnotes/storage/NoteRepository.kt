@@ -3,9 +3,9 @@ package io.github.atg13.handnotes.storage
 import io.github.atg13.handnotes.di.ApplicationScope
 import io.github.atg13.handnotes.library.AddOutcome
 import io.github.atg13.handnotes.library.ConfiguredFolder
-import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
 import io.github.atg13.handnotes.library.ImageCropper
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.NoteFolder
 import io.github.atg13.handnotes.library.OcrState
@@ -110,20 +110,46 @@ class NoteRepository
 
         suspend fun addImageFromUri(
             uri: String,
-            crop: CropRect? = null,
+            transform: ImageTransform? = null,
         ): AddOutcome {
             if (noteFolder.folder.first() == null) return AddOutcome.NoFolder
             val original = uriReader.readBytes(uri)
             val bytes =
                 when {
                     original == null -> null
-                    crop == null -> original
-                    else -> imageCropper.crop(original, crop)
+                    transform == null -> original
+                    else -> imageCropper.transform(original, transform)
                 }
             val extension = bytes?.let(::detectImageExtension)
             if (bytes == null || extension == null) return AddOutcome.UnreadableImage
             val existing = noteFolder.listImages() ?: return AddOutcome.NoFolder
             return saveImage(existing, bytes, extension)
+        }
+
+        suspend fun editImage(
+            noteId: String,
+            transform: ImageTransform,
+        ): Boolean {
+            if (!transform.isValid()) return false
+            val existing = dao.getById(noteId) ?: return false
+            val written =
+                transformStoredImage(existing, transform) ?: return false
+            if (existing.ocrTextEdited) {
+                dao.updateContentUri(noteId, written.contentUri)
+            } else {
+                dao.updateAfterImageEdit(noteId, written.contentUri)
+                scope.launch { processPendingOcr() }
+            }
+            return true
+        }
+
+        private suspend fun transformStoredImage(
+            existing: NoteEntity,
+            transform: ImageTransform,
+        ): FolderImage? {
+            val original = noteFolder.readImage(existing.id) ?: return null
+            val edited = imageCropper.transform(original, transform) ?: return null
+            return noteFolder.overwriteImage(existing.id, edited, existing.capturedAt)
         }
 
         private suspend fun saveImage(

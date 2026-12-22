@@ -2,7 +2,9 @@ package io.github.atg13.handnotes.viewer
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
@@ -13,6 +15,7 @@ import io.github.atg13.handnotes.storage.HandnotesDatabase
 import io.github.atg13.handnotes.storage.InMemoryNoteFolder
 import io.github.atg13.handnotes.storage.NoteEntity
 import io.github.atg13.handnotes.storage.NoteRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +41,7 @@ import java.time.ZoneOffset
 class NoteViewerViewModelTest {
     private lateinit var db: HandnotesDatabase
     private lateinit var folder: InMemoryNoteFolder
+    private lateinit var imageCropper: FakeImageCropper
     private lateinit var ocrEngine: FakeOcrEngine
     private lateinit var repository: NoteRepository
     private lateinit var viewModel: NoteViewerViewModel
@@ -56,6 +60,7 @@ class NoteViewerViewModelTest {
                 .setTransactionExecutor { it.run() }
                 .build()
         folder = InMemoryNoteFolder()
+        imageCropper = FakeImageCropper()
         ocrEngine = FakeOcrEngine()
         repository =
             NoteRepository(
@@ -64,7 +69,7 @@ class NoteViewerViewModelTest {
                 ocrEngine,
                 CoroutineScope(Dispatchers.Unconfined),
                 FakeUriContentReader(),
-                FakeImageCropper(),
+                imageCropper,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
             )
         viewModel = NoteViewerViewModel(repository)
@@ -473,12 +478,34 @@ class NoteViewerViewModelTest {
         }
 
     @Test
+    fun closeResetsStateAndAllowsReopeningSameNote() =
+        runTest(dispatcher) {
+            note("a.jpg", caption = "A")
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+            viewModel.onEditRequested()
+            assertEquals(
+                ViewerPanel.EditDraft(caption = "A", tagsInput = "", ocrText = ""),
+                viewModel.state.value.panel,
+            )
+
+            viewModel.close()
+            assertEquals(NoteViewerUiState(), viewModel.state.value)
+
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+            assertEquals("a.jpg", (viewModel.state.value.content as ViewerContent.Loaded).note.id)
+            assertEquals(null, viewModel.state.value.panel)
+        }
+
+    @Test
     fun actionsAreIgnoredWhileNoteIsMissing() =
         runTest(dispatcher) {
             viewModel.open("missing.jpg")
             advanceUntilIdle()
 
             viewModel.onEditRequested()
+            viewModel.onEditImageRequested()
             viewModel.onDeleteRequested()
             viewModel.onRetryOcr()
             advanceUntilIdle()
@@ -486,5 +513,140 @@ class NoteViewerViewModelTest {
             assertEquals(ViewerContent.Missing, viewModel.state.value.content)
             assertEquals(null, viewModel.state.value.panel)
             assertTrue(ocrEngine.calls.isEmpty())
+        }
+
+    @Test
+    fun openLoadsAllNotesAsPagesAndStartsAtRequestedNote() =
+        runTest(dispatcher) {
+            note("a.jpg", capturedAt = 1000L)
+            note("b.jpg", capturedAt = 3000L)
+            note("c.jpg", capturedAt = 2000L)
+
+            viewModel.open("c.jpg")
+            advanceUntilIdle()
+
+            val state = viewModel.state.value
+            assertEquals(listOf("b.jpg", "c.jpg", "a.jpg"), state.pages.map { it.id })
+            assertEquals(1, state.currentPage)
+            assertEquals("c.jpg", (state.content as ViewerContent.Loaded).note.id)
+        }
+
+    @Test
+    fun pageSelectionSwitchesCurrentNoteAndKeepsFollowingUpdates() =
+        runTest(dispatcher) {
+            note("a.jpg", capturedAt = 1000L, caption = "A")
+            note("b.jpg", capturedAt = 3000L, caption = "B")
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+            assertEquals(1, viewModel.state.value.currentPage)
+
+            viewModel.onPageSelected(0)
+            advanceUntilIdle()
+            assertEquals("b.jpg", (viewModel.state.value.content as ViewerContent.Loaded).note.id)
+            assertEquals(0, viewModel.state.value.currentPage)
+
+            db.noteDao().updateMetadata("b.jpg", "B changed", "", "")
+            advanceUntilIdle()
+            assertEquals(
+                "B changed",
+                (viewModel.state.value.content as ViewerContent.Loaded).note.caption,
+            )
+        }
+
+    @Test
+    fun pageSelectionIgnoresOutOfRangeIndex() =
+        runTest(dispatcher) {
+            note("a.jpg")
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+
+            viewModel.onPageSelected(3)
+
+            assertEquals("a.jpg", (viewModel.state.value.content as ViewerContent.Loaded).note.id)
+            assertEquals(0, viewModel.state.value.currentPage)
+        }
+
+    @Test
+    fun editImageRequestedOpensPanelAndDismissClosesIt() =
+        runTest(dispatcher) {
+            note("a.jpg")
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+
+            viewModel.onEditImageRequested()
+            assertEquals(ViewerPanel.EditImage(), viewModel.state.value.panel)
+
+            viewModel.onImageEditDismiss()
+            assertEquals(null, viewModel.state.value.panel)
+        }
+
+    @Test
+    fun confirmingImageEditOverwritesFileAndClosesPanel() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a.jpg", 1000L))
+            note("a.jpg", caption = "Keep")
+            val gate = CompletableDeferred<Unit>()
+            ocrEngine.gate = gate
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+            val editedBytes = byteArrayOf(9, 8, 7)
+            imageCropper.result = editedBytes
+            val transform =
+                ImageTransform(
+                    crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f),
+                    rotationDegrees = 270,
+                )
+
+            viewModel.onEditImageRequested()
+            viewModel.onImageEditConfirmed(transform)
+            advanceUntilIdle()
+
+            val state = viewModel.state.value
+            assertEquals(null, state.panel)
+            assertEquals(false, state.imageEditFailed)
+            assertEquals(editedBytes.toList(), folder.readImage("a.jpg")?.toList())
+            assertEquals(transform, imageCropper.calls.single().second)
+            assertEquals("Keep", (state.content as ViewerContent.Loaded).note.caption)
+            assertEquals(listOf("content://doc/a.jpg"), ocrEngine.calls)
+            gate.complete(Unit)
+        }
+
+    @Test
+    fun noOpImageEditClosesPanelWithoutOverwritingFile() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a.jpg", 1000L))
+            note("a.jpg")
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+
+            viewModel.onEditImageRequested()
+            viewModel.onImageEditConfirmed(ImageTransform())
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.state.value.panel)
+            assertTrue(imageCropper.calls.isEmpty())
+            assertEquals(listOf<Byte>(1), folder.readImage("a.jpg")?.toList())
+        }
+
+    @Test
+    fun failedImageEditShowsErrorAndKeepsFile() =
+        runTest(dispatcher) {
+            folder.setFolder("content://tree/notes")
+            folder.addImage(FolderImage("a.jpg", "content://doc/a.jpg", 1000L))
+            folder.failWrite = true
+            note("a.jpg")
+            viewModel.open("a.jpg")
+            advanceUntilIdle()
+            imageCropper.result = byteArrayOf(9, 8, 7)
+
+            viewModel.onEditImageRequested()
+            viewModel.onImageEditConfirmed(ImageTransform(rotationDegrees = 90))
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.state.value.panel)
+            assertEquals(true, viewModel.state.value.imageEditFailed)
+            assertEquals(listOf<Byte>(1), folder.readImage("a.jpg")?.toList())
         }
 }

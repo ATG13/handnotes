@@ -74,6 +74,19 @@ class InMemoryNoteFolder : NoteFolder {
         return image
     }
 
+    override suspend fun overwriteImage(
+        filename: String,
+        bytes: ByteArray,
+        capturedAt: Long,
+    ): FolderImage? {
+        if (failWrite || configured.value == null || unavailable) return null
+        val existing = images[filename] ?: return null
+        val image = existing.copy(capturedAt = capturedAt)
+        images[filename] = image
+        contents[filename] = bytes
+        return image
+    }
+
     override suspend fun deleteImage(filename: String): Boolean =
         if (failDelete) {
             false

@@ -3,6 +3,7 @@ package io.github.atg13.handnotes.capture
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.atg13.handnotes.library.CropRect
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
@@ -160,10 +161,14 @@ class CaptureViewModelTest {
             folder.setFolder("content://tree/notes")
             uriReader.responses["content://capture/photo"] = PNG_CAPTURE_BYTES
             imageCropper.result = PNG_CROPPED_BYTES
-            val crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
+            val transform =
+                ImageTransform(
+                    crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f),
+                    rotationDegrees = 90,
+                )
             viewModel.onPhotoCaptured("content://capture/photo")
 
-            viewModel.onCropConfirmed(crop)
+            viewModel.onCropConfirmed(transform)
             advanceUntilIdle()
 
             assertEquals(1, imageCropper.calls.size)
@@ -174,7 +179,7 @@ class CaptureViewModelTest {
                     .first
                     .toList(),
             )
-            assertEquals(crop, imageCropper.calls.single().second)
+            assertEquals(transform, imageCropper.calls.single().second)
             assertEquals(
                 PNG_CROPPED_BYTES.toList(),
                 folder.readImage("handnote_1000000.png")?.toList(),

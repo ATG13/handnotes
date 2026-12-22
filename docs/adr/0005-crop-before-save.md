@@ -1,5 +1,7 @@
 # ADR 0005 — Crop before saving a captured or imported image
 
+> Amended by ADR 0008: existing saved notes can now be cropped and rotated in place.
+
 ## Status
 
 Accepted
@@ -23,8 +25,8 @@ possibly its note id, and would complicate metadata and OCR invalidation.
 
 ## Consequences
 
-- Existing saved notes are never rewritten, and note ids, metadata and OCR scheduling stay as
-  they are.
+- New captures and imports never rewrite other saved notes; editing an existing note later
+  rewrites only its own file (see ADR 0008).
 - A cropped image is re-encoded, so source EXIF metadata (including `DateTimeOriginal`) is not
   carried into the saved file; capture date uses the saved file's timestamp instead.
 - The bitmap crop decodes at full resolution; very large images use more memory during saving.

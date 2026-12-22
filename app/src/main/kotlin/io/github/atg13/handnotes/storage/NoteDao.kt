@@ -66,4 +66,19 @@ interface NoteDao {
         tags: String,
         ocrText: String,
     )
+
+    @Query("UPDATE notes SET contentUri = :contentUri WHERE id = :id")
+    suspend fun updateContentUri(
+        id: String,
+        contentUri: String,
+    )
+
+    @Query(
+        "UPDATE notes SET contentUri = :contentUri, ocrState = 'Pending', ocrTextEdited = 0 " +
+            "WHERE id = :id",
+    )
+    suspend fun updateAfterImageEdit(
+        id: String,
+        contentUri: String,
+    )
 }

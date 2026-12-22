@@ -16,5 +16,11 @@ interface NoteFolder {
         bytes: ByteArray,
     ): FolderImage?
 
+    suspend fun overwriteImage(
+        filename: String,
+        bytes: ByteArray,
+        capturedAt: Long,
+    ): FolderImage?
+
     suspend fun deleteImage(filename: String): Boolean
 }

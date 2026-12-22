@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -117,9 +118,48 @@ class SafNoteFolder
             }
             return FolderImage(
                 filename = created.name ?: filename,
-                contentUri = created.uri.toString(),
+                contentUri = versionedUri(created.uri, created.lastModified()),
                 capturedAt = capturedAtOf(created),
             )
+        }
+
+        override suspend fun overwriteImage(
+            filename: String,
+            bytes: ByteArray,
+            capturedAt: Long,
+        ): FolderImage? {
+            val directory = readableDirectory() ?: return null
+            val file = directory.findFile(filename) ?: return null
+            return if (writeBytes(file.uri, bytes)) {
+                writeExifTimestamp(file.uri, capturedAt)
+                FolderImage(
+                    filename = file.name ?: filename,
+                    contentUri = versionedUri(file.uri, file.lastModified()),
+                    capturedAt = capturedAt,
+                )
+            } else {
+                null
+            }
+        }
+
+        private fun writeBytes(
+            uri: Uri,
+            bytes: ByteArray,
+        ): Boolean {
+            val stream =
+                try {
+                    context.contentResolver.openOutputStream(uri, "wt")
+                } catch (_: SecurityException) {
+                    null
+                } catch (_: IOException) {
+                    null
+                } ?: return false
+            return try {
+                stream.use { it.write(bytes) }
+                true
+            } catch (_: IOException) {
+                false
+            }
         }
 
         override suspend fun deleteImage(filename: String): Boolean {
@@ -158,10 +198,24 @@ class SafNoteFolder
             val name = name ?: return null
             return FolderImage(
                 filename = name,
-                contentUri = uri.toString(),
+                contentUri = versionedUri(uri, lastModified()),
                 capturedAt = capturedAtOf(this),
             )
         }
+
+        private fun versionedUri(
+            uri: Uri,
+            modified: Long,
+        ): String =
+            if (modified > 0L) {
+                uri
+                    .buildUpon()
+                    .appendQueryParameter("v", modified.toString())
+                    .build()
+                    .toString()
+            } else {
+                uri.toString()
+            }
 
         private fun capturedAtOf(file: DocumentFile): Long {
             val exifMillis = readExifTimestamp(file.uri)
@@ -189,6 +243,28 @@ class SafNoteFolder
                     .toEpochMilli()
             } catch (_: DateTimeParseException) {
                 null
+            }
+        }
+
+        private fun writeExifTimestamp(
+            uri: Uri,
+            capturedAt: Long,
+        ) {
+            val formatted =
+                Instant
+                    .ofEpochMilli(capturedAt)
+                    .atZone(ZoneId.systemDefault())
+                    .format(EXIF_FORMATTER)
+            try {
+                context.contentResolver.openFileDescriptor(uri, "rw")?.use { descriptor ->
+                    val exif = ExifInterface(descriptor.fileDescriptor)
+                    exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, formatted)
+                    exif.saveAttributes()
+                }
+            } catch (_: SecurityException) {
+                // Best effort: a provider may not allow writing EXIF back.
+            } catch (_: IOException) {
+                // Best effort: a format or provider may not support EXIF writing.
             }
         }
 

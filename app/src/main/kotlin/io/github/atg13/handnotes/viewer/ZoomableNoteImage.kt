@@ -56,7 +56,10 @@ fun ZoomableNoteImage(
                         scaleY = scale
                         translationX = offset.x
                         translationY = offset.y
-                    }.transformable(state = transformableState),
+                    }.transformable(
+                        state = transformableState,
+                        canPan = { scale > 1f },
+                    ),
         )
     }
 }

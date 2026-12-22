@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -90,6 +92,20 @@ class HandnotesE2eTest {
         rule.waitUntil(timeoutMillis = 10_000) {
             rule.onAllNodesWithTag("caption-field", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
+
+        // Rotate an existing note in place, then swipe between viewer pages.
+        val beforeEdit = shellOutput("md5sum /sdcard/Pictures/Handnotes/note_keyboard.png")
+        rule.onNodeWithContentDescription("Crop or rotate image", useUnmergedTree = true).performClick()
+        awaitTag("crop-screen")
+        rule.onNodeWithTag("crop-rotate", useUnmergedTree = true).performClick()
+        rule.onNodeWithTag("crop-confirm", useUnmergedTree = true).performClick()
+        awaitTag("note-image")
+        awaitOcrSettled()
+        val afterEdit = shellOutput("md5sum /sdcard/Pictures/Handnotes/note_keyboard.png")
+        assertTrue("Existing note image was not rewritten", beforeEdit != afterEdit)
+        rule.onNodeWithTag("note-pager", useUnmergedTree = true).performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("note-pager", useUnmergedTree = true).performTouchInput { swipeRight() }
+        awaitTag("note-image")
         rule.onNodeWithContentDescription("Back", useUnmergedTree = true).performClick()
         awaitTag("gallery-grid")
 
@@ -113,6 +129,7 @@ class HandnotesE2eTest {
         }
         rule.onNodeWithTag("capture-shutter", useUnmergedTree = true).performClick()
         awaitTag("crop-screen")
+        rule.onNodeWithTag("crop-rotate", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("crop-confirm", useUnmergedTree = true).performClick()
         awaitTag("gallery-grid")
         awaitNoteCount(4)

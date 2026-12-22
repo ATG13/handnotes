@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipeLeft
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ui.theme.HandnotesTheme
@@ -22,6 +23,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,6 +55,7 @@ class NoteViewerScreenTest {
             onShare = {},
             onRetryOcr = {},
             onEdit = {},
+            onEditImage = {},
             onCaptionChange = {},
             onTagsChange = {},
             onOcrTextChange = {},
@@ -58,15 +63,19 @@ class NoteViewerScreenTest {
             onDismissPanel = {},
             onDelete = {},
             onConfirmDelete = {},
+            onPageSelected = {},
         )
+
+    private val fixedClock: Clock = Clock.fixed(Instant.parse("2026-12-22T12:00:00Z"), ZoneOffset.UTC)
 
     private fun setContent(
         state: NoteViewerUiState,
         actions: NoteViewerActions = noopActions(),
+        clock: Clock = fixedClock,
     ) {
         composeTestRule.setContent {
             HandnotesTheme(dynamicColor = false) {
-                NoteViewerScreen(state = state, actions = actions)
+                NoteViewerScreen(state = state, actions = actions, clock = clock)
             }
         }
     }
@@ -99,6 +108,7 @@ class NoteViewerScreenTest {
             )
         var backCount = 0
         var editCount = 0
+        var editImageCount = 0
         var deleteCount = 0
         var sharedNote: Note? = null
         val actions =
@@ -106,6 +116,7 @@ class NoteViewerScreenTest {
                 onBack = { backCount++ },
                 onShare = { sharedNote = it },
                 onEdit = { editCount++ },
+                onEditImage = { editImageCount++ },
                 onDelete = { deleteCount++ },
             )
         setContent(NoteViewerUiState(content = ViewerContent.Loaded(note)), actions)
@@ -114,13 +125,50 @@ class NoteViewerScreenTest {
         composeTestRule.onNodeWithContentDescription("Note photo").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Back").performClick()
         composeTestRule.onNodeWithContentDescription("Share note").performClick()
+        composeTestRule.onNodeWithContentDescription("Crop or rotate image").performClick()
         composeTestRule.onNodeWithContentDescription("Edit note details").performClick()
         composeTestRule.onNodeWithContentDescription("Delete note").performClick()
 
         assertEquals(1, backCount)
         assertEquals(1, editCount)
+        assertEquals(1, editImageCount)
         assertEquals(1, deleteCount)
         assertEquals(note, sharedNote)
+    }
+
+    @Test
+    fun loadedNoteShowsImageDateAndDaysAgoInsteadOfNoteTitle() {
+        val note =
+            note("a.jpg").copy(
+                capturedAt = Instant.parse("2026-12-21T11:40:00Z").toEpochMilli(),
+            )
+
+        setContent(NoteViewerUiState(content = ViewerContent.Loaded(note)))
+
+        composeTestRule.onNodeWithText("21 Dec 2026").assertIsDisplayed()
+        composeTestRule.onNodeWithText("(1 day ago)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Note").assertDoesNotExist()
+    }
+
+    @Test
+    fun swipingPagerReportsNextImageSelection() {
+        val first = note("a.jpg")
+        val second = note("b.jpg")
+        var selected: Int? = null
+        val actions = noopActions().copy(onPageSelected = { selected = it })
+        setContent(
+            NoteViewerUiState(
+                content = ViewerContent.Loaded(first),
+                pages = listOf(first, second),
+                currentPage = 0,
+            ),
+            actions,
+        )
+
+        composeTestRule.onNodeWithTag("note-pager").performTouchInput { swipeLeft() }
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { selected == 1 }
+
+        assertEquals(1, selected)
     }
 
     @Test
@@ -272,6 +320,21 @@ class NoteViewerScreenTest {
         )
 
         composeTestRule.onNodeWithTag("save-details-button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun imageEditFailureShowsErrorBanner() {
+        setContent(
+            NoteViewerUiState(
+                content = ViewerContent.Loaded(note("a.jpg")),
+                imageEditFailed = true,
+            ),
+        )
+
+        composeTestRule.onNodeWithTag("viewer-image-edit-error").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Couldn't save the cropped or rotated image. Check the folder and try again.")
+            .assertIsDisplayed()
     }
 
     @Test

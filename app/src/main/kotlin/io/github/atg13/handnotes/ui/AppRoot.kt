@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -164,14 +165,35 @@ private fun NoteViewerRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: NoteViewerViewModel = hiltViewModel(key = "viewer:$noteId")
+    val viewModel: NoteViewerViewModel = hiltViewModel()
     LaunchedEffect(noteId) { viewModel.open(noteId) }
+    DisposableEffect(noteId) {
+        onDispose { viewModel.close() }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val shareChooserTitle = stringResource(R.string.share_chooser_title)
-    BackHandler { onClose() }
+    val panel = state.panel
+    BackHandler(enabled = panel !is ViewerPanel.EditImage) { onClose() }
     LaunchedEffect(state.content) {
         if (state.content == ViewerContent.Missing) onClose()
+    }
+    if (panel is ViewerPanel.EditImage) {
+        val loaded = state.content as? ViewerContent.Loaded
+        if (loaded != null) {
+            BackHandler { if (!panel.saving) viewModel.onImageEditDismiss() }
+            CropScreen(
+                imageUri = loaded.note.contentUri,
+                saving = panel.saving,
+                actions =
+                    CropActions(
+                        onCancel = viewModel::onImageEditDismiss,
+                        onCrop = viewModel::onImageEditConfirmed,
+                    ),
+                modifier = modifier,
+            )
+            return
+        }
     }
     NoteViewerScreen(
         state = state,
@@ -181,6 +203,7 @@ private fun NoteViewerRoute(
                 onShare = { note -> shareNote(context, note.contentUri, shareChooserTitle) },
                 onRetryOcr = viewModel::onRetryOcr,
                 onEdit = viewModel::onEditRequested,
+                onEditImage = viewModel::onEditImageRequested,
                 onCaptionChange = viewModel::onCaptionChange,
                 onTagsChange = viewModel::onTagsChange,
                 onOcrTextChange = viewModel::onOcrTextChange,
@@ -189,11 +212,13 @@ private fun NoteViewerRoute(
                     when (state.panel) {
                         is ViewerPanel.EditDraft -> viewModel.onEditDismiss()
                         ViewerPanel.DeleteConfirm -> viewModel.onDeleteDismiss()
+                        is ViewerPanel.EditImage -> viewModel.onImageEditDismiss()
                         null -> Unit
                     }
                 },
                 onDelete = viewModel::onDeleteRequested,
                 onConfirmDelete = viewModel::confirmDelete,
+                onPageSelected = viewModel::onPageSelected,
             ),
         modifier = modifier,
     )

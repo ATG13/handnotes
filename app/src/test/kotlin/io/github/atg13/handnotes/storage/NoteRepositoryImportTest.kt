@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.atg13.handnotes.library.AddOutcome
 import io.github.atg13.handnotes.library.CropRect
 import io.github.atg13.handnotes.library.FolderImage
+import io.github.atg13.handnotes.library.ImageTransform
 import io.github.atg13.handnotes.library.Note
 import io.github.atg13.handnotes.library.OcrState
 import io.github.atg13.handnotes.ocr.FakeOcrEngine
@@ -193,9 +194,13 @@ class NoteRepositoryImportTest {
             folder.writeCapturedAt = 8888L
             uriReader.responses["u/crop"] = JPEG_BYTES
             imageCropper.result = PNG_BYTES
-            val crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
+            val transform =
+                ImageTransform(
+                    crop = CropRect(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f),
+                    rotationDegrees = 180,
+                )
 
-            val outcome = repository.addImageFromUri("u/crop", crop)
+            val outcome = repository.addImageFromUri("u/crop", transform)
 
             assertEquals(AddOutcome.Added("handnote_1000000.png"), outcome)
             assertEquals(1, imageCropper.calls.size)
@@ -206,7 +211,7 @@ class NoteRepositoryImportTest {
                     .first
                     .toList(),
             )
-            assertEquals(crop, imageCropper.calls.single().second)
+            assertEquals(transform, imageCropper.calls.single().second)
             assertEquals(
                 PNG_BYTES.toList(),
                 folder.readImage("handnote_1000000.png")?.toList(),
@@ -231,9 +236,9 @@ class NoteRepositoryImportTest {
             folder.setFolder("content://tree/notes")
             uriReader.responses["u/crop"] = PNG_BYTES
             imageCropper.result = null
-            val crop = CropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f)
+            val transform = ImageTransform(crop = CropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
 
-            assertEquals(AddOutcome.UnreadableImage, repository.addImageFromUri("u/crop", crop))
+            assertEquals(AddOutcome.UnreadableImage, repository.addImageFromUri("u/crop", transform))
 
             assertEquals(1, imageCropper.calls.size)
             assertTrue(folder.listImages()?.isEmpty() == true)

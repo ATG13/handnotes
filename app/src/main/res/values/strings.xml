@@ -19,16 +19,21 @@
     <string name="search_clear">Clear search</string>
     <string name="note_indexing">Indexing…</string>
     <string name="note_ocr_failed">Text failed</string>
-    <string name="viewer_title">Note</string>
     <string name="action_back">Back</string>
     <string name="action_share">Share note</string>
     <string name="action_edit">Edit note details</string>
+    <string name="action_crop_rotate">Crop or rotate image</string>
     <string name="action_delete">Delete note</string>
     <string name="delete_dialog_title">Delete this note?</string>
     <string name="delete_dialog_body">This removes the image file from the folder and its caption, tags and OCR text. This can\'t be undone.</string>
     <string name="action_delete_confirm">Delete</string>
     <string name="action_cancel">Cancel</string>
     <string name="viewer_delete_failed">Couldn\'t delete this note. Check the folder and try again.</string>
+    <string name="viewer_image_edit_failed">Couldn\'t save the cropped or rotated image. Check the folder and try again.</string>
+    <plurals name="viewer_days_ago">
+        <item quantity="one">(%1$d day ago)</item>
+        <item quantity="other">(%1$d days ago)</item>
+    </plurals>
     <string name="edit_caption_label">Caption</string>
     <string name="edit_tags_label">Tags (comma separated)</string>
     <string name="edit_ocr_label">OCR text</string>
@@ -75,6 +80,7 @@
     <string name="crop_title">Crop photo</string>
     <string name="crop_image_description">Photo to crop</string>
     <string name="crop_keep_original">Keep original</string>
+    <string name="crop_rotate">Rotate 90°</string>
     <string name="action_crop">Crop</string>
     <string name="crop_overlay_description">Crop area</string>
     <string name="crop_shrink_left">Crop from left</string>
