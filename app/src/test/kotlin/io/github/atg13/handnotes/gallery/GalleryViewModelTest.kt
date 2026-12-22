@@ -551,7 +551,7 @@ class GalleryViewModelTest {
             viewModel.onImportCancelled()
 
             assertEquals(null, viewModel.state.value.pendingImportUri)
-            assertTrue(viewModel.state.value.pendingImportUris.isEmpty())
+            assertEquals(emptyList<String>(), viewModel.state.value.pendingImportUris)
             assertEquals(null, viewModel.state.value.importError)
             assertTrue(uriReader.calls.isEmpty())
             assertEquals(GalleryContent.Empty, viewModel.state.value.content)
